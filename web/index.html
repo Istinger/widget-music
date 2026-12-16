@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#121016">
+  <title>Widget Music</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Widget Music</h1>
+    <button id="settings-btn" class="icon-btn" aria-label="Ajustes">⚙</button>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="library" class="active">Biblioteca</button>
+    <button role="tab" data-tab="search">Buscar</button>
+  </nav>
+
+  <main>
+    <section id="tab-library" class="tab active">
+      <p id="library-info" class="muted"></p>
+      <ul id="library" class="list"></ul>
+      <p id="library-empty" class="empty" hidden>Aún no tienes canciones. Ve a <b>Buscar</b> y descarga alguna.</p>
+    </section>
+
+    <section id="tab-search" class="tab">
+      <form id="search-form" class="search">
+        <input id="q" type="search" placeholder="Canción, artista o enlace…" autocomplete="off" required>
+        <select id="src" aria-label="Fuente">
+          <option value="yt">YouTube</option>
+          <option value="sc">SoundCloud</option>
+        </select>
+        <button type="submit">Buscar</button>
+      </form>
+      <p id="search-status" class="muted"></p>
+      <ul id="results" class="list"></ul>
+    </section>
+  </main>
+
+  <div id="mini" class="mini" hidden>
+    <img id="mini-cover" alt="">
+    <div class="mini-text">
+      <div id="mini-title" class="title"></div>
+      <div id="mini-artist" class="artist"></div>
+    </div>
+    <button id="mini-play" class="icon-btn" aria-label="Reproducir/pausar">▶</button>
+    <button id="mini-next" class="icon-btn" aria-label="Siguiente">⏭</button>
+    <div id="mini-progress" class="mini-progress"></div>
+  </div>
+
+  <div id="player" class="player" hidden>
+    <button id="player-close" class="icon-btn close" aria-label="Cerrar">⌄</button>
+    <img id="player-cover" class="cover" alt="">
+    <div id="player-title" class="title big"></div>
+    <div id="player-artist" class="artist"></div>
+    <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Posición">
+    <div class="times"><span id="t-cur">0:00</span><span id="t-dur">0:00</span></div>
+    <div class="controls">
+      <button id="shuffle" class="icon-btn toggle" aria-label="Aleatorio">🔀</button>
+      <button id="prev" class="icon-btn" aria-label="Anterior">⏮</button>
+      <button id="play" class="icon-btn play" aria-label="Reproducir/pausar">▶</button>
+      <button id="next" class="icon-btn" aria-label="Siguiente">⏭</button>
+      <button id="repeat" class="icon-btn toggle" aria-label="Repetir">🔁</button>
+    </div>
+  </div>
+
+  <dialog id="settings">
+    <form method="dialog" id="settings-form">
+      <h2>Ajustes</h2>
+      <p id="settings-msg" class="muted">Pega el token del servidor (WM_TOKEN).</p>
+      <input id="token" type="password" placeholder="Token" autocomplete="off" required>
+      <div class="row">
+        <button type="submit" value="save">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <audio id="audio" preload="auto"></audio>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

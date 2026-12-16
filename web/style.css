@@ -1,0 +1,82 @@
+:root {
+  --bg: #121016;
+  --card: #1d1a24;
+  --line: #2c2836;
+  --text: #f2eff7;
+  --muted: #9a94a8;
+  --accent: #a78bfa;
+  --accent-2: #7c3aed;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { padding-bottom: calc(80px + var(--safe-b)); }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+.top { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px; }
+.top h1 { font-size: 20px; margin: 0; }
+
+.tabs { display: flex; gap: 8px; padding: 6px 16px 10px; position: sticky; top: 0; background: var(--bg); z-index: 2; }
+.tabs button { flex: 1; padding: 9px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); }
+.tabs button.active { background: var(--accent-2); border-color: var(--accent-2); color: #fff; }
+
+main { padding: 0 12px; }
+.tab { display: none; }
+.tab.active { display: block; }
+
+.search { display: flex; gap: 6px; }
+.search input { flex: 1; min-width: 0; }
+input[type=search], input[type=password], select {
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+}
+.search button, dialog button, .dl {
+  background: var(--accent-2); border: 0; border-radius: 10px; padding: 10px 14px; color: #fff;
+}
+.dl:disabled { background: var(--line); color: var(--muted); }
+
+.muted { color: var(--muted); font-size: 13px; margin: 8px 4px; }
+.empty { color: var(--muted); text-align: center; margin-top: 40px; }
+
+.list { list-style: none; margin: 0; padding: 0; }
+.item { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+.item img, .mini img { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; background: var(--card) center/60% no-repeat url(/icon.svg); flex: none; }
+.item .meta { flex: 1; min-width: 0; }
+.item.playing .title { color: var(--accent); }
+.title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.artist { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .del { background: none; border: 0; color: var(--muted); font-size: 18px; padding: 8px; }
+.item .tap { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; background: none; border: 0; padding: 0; text-align: left; }
+
+.icon-btn { background: none; border: 0; font-size: 20px; padding: 8px; line-height: 1; }
+
+.mini {
+  position: fixed; left: 8px; right: 8px; bottom: calc(8px + var(--safe-b)); display: flex; align-items: center; gap: 10px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 8px; overflow: hidden; z-index: 5;
+}
+.mini img { width: 44px; height: 44px; }
+.mini-text { flex: 1; min-width: 0; }
+.mini-progress { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); width: 0; }
+
+.player {
+  position: fixed; inset: 0; background: linear-gradient(180deg, #2a2140, var(--bg) 60%); z-index: 10;
+  display: flex; flex-direction: column; align-items: center; padding: 16px 24px calc(24px + var(--safe-b));
+}
+.player[hidden], .mini[hidden] { display: none; }
+.player .close { align-self: flex-start; font-size: 28px; }
+.cover { width: min(78vw, 360px); aspect-ratio: 1; object-fit: cover; border-radius: 16px; margin: 12px 0 24px; background: var(--card) center/40% no-repeat url(/icon.svg); box-shadow: 0 20px 50px #0008; }
+.title.big { font-size: 20px; font-weight: 600; max-width: 100%; }
+#seek { width: 100%; margin-top: 24px; accent-color: var(--accent); }
+.times { width: 100%; display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+.controls { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 360px; margin-top: 20px; }
+.controls .icon-btn { font-size: 26px; }
+.controls .play { width: 72px; height: 72px; border-radius: 50%; background: var(--text); color: var(--bg); font-size: 28px; }
+.toggle { opacity: .4; }
+.toggle.on { opacity: 1; }
+#repeat.one::after { content: "1"; font-size: 11px; vertical-align: super; }
+
+dialog { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 16px; width: min(92vw, 380px); }
+dialog::backdrop { background: #000a; }
+dialog h2 { margin-top: 0; }
+dialog input { width: 100%; }
+.row { display: flex; justify-content: flex-end; margin-top: 12px; }
