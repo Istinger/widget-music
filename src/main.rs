@@ -1,7 +1,10 @@
 mod auth;
 mod ytdlp;
 
-use std::{net::SocketAddr, sync::Arc};
+use std::{
+    net::{IpAddr, SocketAddr},
+    sync::Arc,
+};
 
 use axum::{
     Json, Router,
@@ -37,19 +40,33 @@ impl IntoResponse for ytdlp::Error {
 async fn main() {
     let token = std::env::var("WM_TOKEN").unwrap_or_default();
     if token.len() < 24 {
-        eprintln!("Define WM_TOKEN con al menos 24 caracteres. Ejemplo:\n  export WM_TOKEN=$(openssl rand -hex 24)");
+        eprintln!(
+            "Define WM_TOKEN con al menos 24 caracteres. Ejemplo:\n  export WM_TOKEN=$(openssl rand -hex 24)"
+        );
         std::process::exit(1);
     }
-    let port: u16 = std::env::var("WM_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(8787);
-    let max_jobs: usize = std::env::var("WM_MAX_JOBS").ok().and_then(|p| p.parse().ok()).unwrap_or(2);
+    let port: u16 = std::env::var("WM_PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(8787);
+    let max_jobs: usize = std::env::var("WM_MAX_JOBS")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(2);
 
-    let state = Arc::new(AppState { token, jobs: Semaphore::new(max_jobs) });
+    let state = Arc::new(AppState {
+        token,
+        jobs: Semaphore::new(max_jobs),
+    });
 
     let api = Router::new()
         .route("/search", get(search))
         .route("/download", post(download))
         .route("/ping", get(|| async { "ok" }))
-        .layer(middleware::from_fn_with_state(state.clone(), auth::require_token));
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth::require_token,
+        ));
 
     let app = Router::new()
         .nest("/api", api)
@@ -57,9 +74,16 @@ async fn main() {
         .layer(middleware::map_response(security_headers))
         .with_state(state);
 
-    // Solo loopback: el acceso remoto se hace con `tailscale serve`, nunca abriendo puertos.
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    let listener = tokio::net::TcpListener::bind(addr).await.expect("no se pudo abrir el puerto");
+    // Por defecto solo loopback: el acceso remoto se hace con `tailscale serve`, nunca abriendo puertos.
+    // En Docker sin Tailscale se usa WM_BIND=0.0.0.0 y el puerto se publica solo en 127.0.0.1 del host.
+    let ip: IpAddr = std::env::var("WM_BIND")
+        .ok()
+        .and_then(|b| b.parse().ok())
+        .unwrap_or(IpAddr::from([127, 0, 0, 1]));
+    let addr = SocketAddr::new(ip, port);
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .expect("no se pudo abrir el puerto");
     println!("widget-music escuchando en http://{addr}");
     axum::serve(listener, app)
         .with_graceful_shutdown(async {
@@ -98,7 +122,9 @@ async fn download(
     let _permit = state.jobs.acquire().await.expect("semaphore closed");
     let dl = ytdlp::download(&body.url).await?;
 
-    let enc = |s: &str| HeaderValue::from_str(&urlencoding::encode(s)).unwrap_or(HeaderValue::from_static(""));
+    let enc = |s: &str| {
+        HeaderValue::from_str(&urlencoding::encode(s)).unwrap_or(HeaderValue::from_static(""))
+    };
     let mut resp = dl.data.into_response();
     let h = resp.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("audio/mp4"));
@@ -115,9 +141,16 @@ async fn static_file(uri: Uri) -> Response {
     match Assets::get(path) {
         Some(file) => {
             let mime = mime_guess::from_path(path).first_or_octet_stream();
-            let cache = if path == "sw.js" || path == "index.html" { "no-cache" } else { "public, max-age=3600" };
+            let cache = if path == "sw.js" || path == "index.html" {
+                "no-cache"
+            } else {
+                "public, max-age=3600"
+            };
             (
-                [(header::CONTENT_TYPE, mime.as_ref().to_string()), (header::CACHE_CONTROL, cache.to_string())],
+                [
+                    (header::CONTENT_TYPE, mime.as_ref().to_string()),
+                    (header::CACHE_CONTROL, cache.to_string()),
+                ],
                 file.data.into_owned(),
             )
                 .into_response()
@@ -128,7 +161,10 @@ async fn static_file(uri: Uri) -> Response {
 
 async fn security_headers(mut resp: Response) -> Response {
     let h = resp.headers_mut();
-    h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
+    h.insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
     h.insert("referrer-policy", HeaderValue::from_static("no-referrer"));
     h.insert("x-frame-options", HeaderValue::from_static("DENY"));
     h.insert(

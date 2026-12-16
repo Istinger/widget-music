@@ -2,94 +2,100 @@
 
 App para el teléfono que descarga música de **YouTube / YT Music** y **SoundCloud** en **.m4a** y la reproduce **sin conexión** con su propio reproductor.
 
-- **Servidor:** un binario Rust (axum) de ~1,6 MB que ejecuta `yt-dlp` + `ffmpeg` y sirve la app.
+- **Servidor:** un binario Rust (axum) que ejecuta `yt-dlp` + `ffmpeg` y sirve la app. Todo corre en **Docker**: en el PC no hay que instalar nada más.
 - **App:** una PWA (HTML/CSS/JS, sin frameworks) que se instala en la pantalla de inicio. Las canciones se guardan en el teléfono (IndexedDB). Los controles aparecen en la pantalla de bloqueo y en las notificaciones (Media Session).
 
 ```
-Teléfono (PWA) ──Tailscale (HTTPS, red privada)──▶ PC: widget-music en 127.0.0.1:8787
-                                                    └─ yt-dlp + ffmpeg → .m4a
+Teléfono (PWA + app Tailscale) ──HTTPS, red privada──▶ Docker en tu PC
+                                                        ├─ tailscale  (nodo "widget-music", modo usuario)
+                                                        └─ app        (127.0.0.1:8787 dentro del contenedor)
+                                                             yt-dlp + deno + ffmpeg → .m4a
 ```
+
+## Requisitos
+
+- **En el PC:** solo Docker con Compose.
+- **En el teléfono:** la app de Tailscale (gratis), con la misma cuenta que uses en el panel de Tailscale.
+
+## Puesta en marcha
+
+```bash
+git clone git@github.com:Istinger/widget-music.git && cd widget-music
+cp .env.example .env
+```
+
+Edita `.env`:
+
+1. `WM_TOKEN`: el token que pegarás en la app. Genéralo con `openssl rand -hex 24`.
+2. `TS_AUTHKEY`: créala en <https://login.tailscale.com/admin/settings/keys>. Puede ser *reusable* o de un solo uso; el estado se guarda en un volumen, así que solo se usa la primera vez.
+
+En el panel de Tailscale, activa **MagicDNS** y **HTTPS Certificates** (DNS → HTTPS). Después:
+
+```bash
+docker compose up -d --build
+docker compose logs -f tailscale    # espera a ver que el nodo "widget-music" se ha conectado
+```
+
+En el teléfono, con Tailscale conectado:
+
+1. Abre **`https://widget-music.<tu-tailnet>.ts.net`**. El nombre exacto aparece en el panel de Tailscale, en *Machines*. La primera carga puede tardar unos segundos mientras se emite el certificado.
+2. Pega el token en ⚙ Ajustes.
+3. Instala la app: en Chrome (Android), menú ⋮ → **Instalar app**; en Safari (iPhone), Compartir → **Añadir a pantalla de inicio**.
+
+Para **descargar** necesitas Tailscale conectado y el PC encendido. Para **escuchar** lo ya descargado no necesitas nada: funciona en modo avión.
+
+### Solo en este PC, sin Tailscale
+
+```bash
+docker compose --profile local up -d --build app-local
+# abre http://127.0.0.1:8787
+```
+
+### Mantenimiento
+
+```bash
+docker compose build --pull --no-cache && docker compose up -d   # actualizar yt-dlp (hazlo si YouTube empieza a fallar)
+docker compose logs -f app                                        # ver errores
+docker compose down                                               # parar
+```
+
+Los contenedores tienen `restart: unless-stopped`, así que vuelven a arrancar solos cuando se reinicia el PC.
 
 ## Seguridad
 
-- El servidor **solo escucha en `127.0.0.1`**. No es accesible ni desde tu red local ni desde Internet.
-- El acceso desde el teléfono va por **Tailscale**: una red privada cifrada solo para tus dispositivos. **No se abre ningún puerto en el router.**
-- Todas las rutas `/api` exigen un **token** (`WM_TOKEN`, mínimo 24 caracteres), que se compara en tiempo constante.
+- **Ningún puerto abierto en el PC.** La app escucha en `127.0.0.1` dentro de la red del contenedor de Tailscale. Solo se llega a ella por HTTPS desde tus dispositivos de la tailnet. Funnel está desactivado explícitamente en [tailscale/serve.json](tailscale/serve.json).
+- El modo local publica el puerto solo en `127.0.0.1` del host, así que no es accesible desde tu red.
+- Tailscale corre en **modo usuario**: sin `/dev/net/tun`, sin `NET_ADMIN` y sin tocar la red del host.
+- El contenedor de la app es de **solo lectura**, corre como usuario sin privilegios (uid 10001), tiene `cap_drop: ALL` y `no-new-privileges`, y límites de memoria y de procesos. Los temporales van a un `tmpfs`.
+- Todas las rutas `/api` exigen el **token** (`WM_TOKEN`, mínimo 24 caracteres), que se compara en tiempo constante.
 - Solo se aceptan enlaces de `youtube.com`, `youtu.be`, `music.youtube.com` y `soundcloud.com`. `yt-dlp` se ejecuta sin shell, con `--ignore-config` y con `--` antes de la URL, así que no se le pueden inyectar opciones.
-- Las descargas simultáneas están limitadas (`WM_MAX_JOBS`, 2 por defecto), los archivos temporales se borran al enviarse y las cabeceras CSP son estrictas.
-- Ejecútalo siempre con tu usuario normal, **nunca como root**.
+- Las descargas simultáneas están limitadas (`WM_MAX_JOBS`, 2 por defecto) y las cabeceras CSP son estrictas.
 
 > ¿Por qué no Netlify o Vercel? Las funciones serverless no traen yt-dlp ni ffmpeg y cortan a los 10–60 s. Además, YouTube bloquea las IPs de centros de datos. La descarga tiene que hacerse desde una IP doméstica, que es tu PC.
 
-## Instalación (en el PC)
+## Si YouTube dice "confirm you're not a bot"
 
-```bash
-# 1. Dependencias
-sudo apt install ffmpeg pipx
-pipx install yt-dlp          # actualízalo de vez en cuando: pipx upgrade yt-dlp
+YouTube pide esa verificación en algunos videos, según el video y la reputación de tu IP. En las pruebas falló 1 de cada 4. Opciones, de menos a más esfuerzo:
 
-# 2. Compilar
-cargo build --release
-
-# 3. Generar un token y guardarlo (lo pegarás en la app)
-mkdir -p ~/.config/widget-music
-echo "WM_TOKEN=$(openssl rand -hex 24)" > ~/.config/widget-music/env
-chmod 600 ~/.config/widget-music/env
-cat ~/.config/widget-music/env
-
-# 4. Probar
-set -a; . ~/.config/widget-music/env; set +a
-./target/release/widget-music      # abre http://127.0.0.1:8787
-```
-
-Variables de entorno: `WM_TOKEN` (obligatoria), `WM_PORT` (8787 por defecto) y `WM_MAX_JOBS` (2 por defecto).
-
-### Ejecutarlo como servicio (arranca solo con tu sesión)
-
-```bash
-mkdir -p ~/.config/systemd/user
-cat > ~/.config/systemd/user/widget-music.service <<EOF
-[Unit]
-Description=Widget Music
-After=network-online.target
-
-[Service]
-EnvironmentFile=%h/.config/widget-music/env
-Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=$(pwd)/target/release/widget-music
-Restart=on-failure
-NoNewPrivileges=yes
-PrivateTmp=yes
-
-[Install]
-WantedBy=default.target
-EOF
-systemctl --user daemon-reload
-systemctl --user enable --now widget-music
-loginctl enable-linger "$USER"   # para que siga corriendo sin sesión abierta
-```
-
-## Acceso desde el teléfono con Tailscale
-
-1. Instala Tailscale en el PC (`curl -fsSL https://tailscale.com/install.sh | sh`, luego `sudo tailscale up`) y la app de Tailscale en el teléfono, **con la misma cuenta**.
-2. En el panel de Tailscale, activa **MagicDNS** y **HTTPS Certificates** (DNS → HTTPS).
-3. Publica el servidor **solo en tu red privada**:
-   ```bash
-   sudo tailscale serve --bg 8787
-   tailscale serve status           # muestra la URL: https://<tu-pc>.<tailnet>.ts.net
-   ```
-   ⚠️ Usa `serve`, **no `funnel`**. `funnel` lo publicaría en Internet.
-4. En el teléfono, con Tailscale conectado, abre esa URL en Chrome (Android) o Safari (iPhone).
-5. Pega el token en ⚙ Ajustes.
-6. Instala la app: en Chrome, menú ⋮ → **Instalar app**; en Safari, Compartir → **Añadir a pantalla de inicio**.
-
-Para **descargar** necesitas Tailscale conectado y el PC encendido. Para **escuchar** lo ya descargado no necesitas nada: funciona en modo avión.
+1. Prueba otro resultado de la búsqueda (otra subida de la misma canción).
+2. Actualiza yt-dlp (ver Mantenimiento).
+3. Usa cookies. Exporta las cookies de YouTube en formato Netscape (ver la [guía de yt-dlp](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies)), guárdalas en `secrets/cookies.txt` y añade `WM_COOKIES=/secrets/cookies.txt` a `.env`. Después ejecuta `docker compose up -d`. **Usa una cuenta secundaria**: YouTube puede marcar las cuentas que descargan mucho.
 
 ## Uso
 
 - **Buscar:** escribe el nombre de una canción (o pega un enlace), elige YouTube o SoundCloud y pulsa ⬇.
 - **Biblioteca:** toca una canción para reproducirla y ✕ para borrarla.
 - **Reproductor:** toca el mini-reproductor para abrirlo. Tiene aleatorio 🔀 y repetición 🔁 (todas o una).
+
+## Configuración (`.env`)
+
+| Variable | Por defecto | Descripción |
+|---|---|---|
+| `WM_TOKEN` | — (obligatoria) | Token de acceso a la API, mínimo 24 caracteres |
+| `TS_AUTHKEY` | — | Clave de Tailscale; sin ella, el login aparece en `docker compose logs tailscale` |
+| `WM_MAX_JOBS` | `2` | Búsquedas y descargas simultáneas |
+| `WM_COOKIES` | — | Ruta dentro del contenedor a un `cookies.txt` (p. ej. `/secrets/cookies.txt`) |
+| `WM_PORT` / `WM_BIND` | `8787` / `127.0.0.1` | Puerto y dirección de escucha (no hace falta tocarlos) |
 
 ## API
 
@@ -101,13 +107,13 @@ Para **descargar** necesitas Tailscale conectado y el PC encendido. Para **escuc
 
 Todas requieren `Authorization: Bearer <WM_TOKEN>`.
 
-## Desarrollo
+## Desarrollo (opcional, requiere Rust)
 
 ```bash
-cargo test     # tests de validación de URLs
-cargo clippy
+cargo test && cargo clippy
+WM_TOKEN=$(openssl rand -hex 24) cargo run   # necesita yt-dlp, deno y ffmpeg en el PATH
 ```
 
-En modo debug, `rust-embed` lee `web/` del disco, así que los cambios en la web se ven sin recompilar. En release, la web va dentro del binario.
+En modo debug, `rust-embed` lee `web/` del disco, así que los cambios en la web se ven sin recompilar.
 
 Descarga solo contenido que tengas derecho a guardar y respeta los términos de cada plataforma.

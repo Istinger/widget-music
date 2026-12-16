@@ -1,0 +1,55 @@
+# Uso:
+#   docker compose up -d --build                    → con Tailscale (acceso desde el teléfono)
+#   docker compose --profile local up -d --build app-local
+#                                                   → solo en este PC: http://127.0.0.1:8787
+
+x-app: &app
+  build: .
+  image: widget-music:latest
+  env_file: .env
+  read_only: true
+  tmpfs:
+    - /tmp:size=1g
+  volumes:
+    # Opcional: pon aquí cookies.txt de YouTube y define WM_COOKIES=/secrets/cookies.txt en .env
+    - ./secrets:/secrets:ro
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 128
+  mem_limit: 1g
+  restart: unless-stopped
+
+services:
+  # Nodo de Tailscale en modo usuario: no necesita /dev/net/tun ni privilegios,
+  # y no instala nada en el host. Publica la app por HTTPS solo dentro de tu tailnet.
+  tailscale:
+    image: tailscale/tailscale:latest
+    hostname: widget-music
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_USERSPACE: "true"
+      TS_SERVE_CONFIG: /config/serve.json
+    volumes:
+      - ts-state:/var/lib/tailscale
+      - ./tailscale/serve.json:/config/serve.json:ro
+    restart: unless-stopped
+
+  # Comparte la red del contenedor de Tailscale y escucha solo en su 127.0.0.1:
+  # no se publica ningún puerto en el host.
+  app:
+    <<: *app
+    network_mode: service:tailscale
+    depends_on: [tailscale]
+
+  # Alternativa sin Tailscale, solo para usarla desde este mismo PC.
+  app-local:
+    <<: *app
+    profiles: [local]
+    environment:
+      WM_BIND: 0.0.0.0
+    ports:
+      - "127.0.0.1:8787:8787"
+
+volumes:
+  ts-state:

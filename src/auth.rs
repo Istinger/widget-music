@@ -11,7 +11,11 @@ use subtle::ConstantTimeEq;
 use crate::AppState;
 
 /// Exige `Authorization: Bearer <WM_TOKEN>` en todas las rutas /api.
-pub async fn require_token(State(state): State<Arc<AppState>>, req: Request, next: Next) -> Response {
+pub async fn require_token(
+    State(state): State<Arc<AppState>>,
+    req: Request,
+    next: Next,
+) -> Response {
     let provided = req
         .headers()
         .get(header::AUTHORIZATION)

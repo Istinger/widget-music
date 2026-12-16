@@ -40,7 +40,9 @@ pub fn validate_url(raw: &str) -> Result<String, Error> {
         .iter()
         .any(|h| host == *h || host.ends_with(&format!(".{h}")));
     if !allowed {
-        return Err(Error::BadInput("solo se permiten enlaces de YouTube o SoundCloud"));
+        return Err(Error::BadInput(
+            "solo se permiten enlaces de YouTube o SoundCloud",
+        ));
     }
     Ok(url.to_string())
 }
@@ -63,7 +65,17 @@ async fn run(args: &[&str], timeout: Duration) -> Result<Vec<u8>, Error> {
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         eprintln!("yt-dlp falló: {stderr}");
-        let last = stderr.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("error desconocido");
+        if stderr.contains("confirm you") && stderr.contains("not a bot") {
+            return Err(Error::Failed(
+                "YouTube pidió verificación anti-bots para este video. Configura cookies (WM_COOKIES, ver README) o prueba otro resultado."
+                    .into(),
+            ));
+        }
+        let last = stderr
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("error desconocido");
         return Err(Error::Failed(last.chars().take(300).collect()));
     }
     Ok(out.stdout)
@@ -104,13 +116,20 @@ pub async fn search(query: &str, source: &str) -> Result<Vec<SearchResult>, Erro
     };
     let target = format!("{prefix}:{query}");
     let stdout = run(
-        &["--flat-playlist", "-J", "--no-warnings", "--ignore-config", "--", &target],
+        &[
+            "--flat-playlist",
+            "-J",
+            "--no-warnings",
+            "--ignore-config",
+            "--",
+            &target,
+        ],
         SEARCH_TIMEOUT,
     )
     .await?;
 
-    let list: Playlist =
-        serde_json::from_slice(&stdout).map_err(|e| Error::Failed(format!("respuesta inesperada: {e}")))?;
+    let list: Playlist = serde_json::from_slice(&stdout)
+        .map_err(|e| Error::Failed(format!("respuesta inesperada: {e}")))?;
 
     Ok(list
         .entries
@@ -121,7 +140,12 @@ pub async fn search(query: &str, source: &str) -> Result<Vec<SearchResult>, Erro
                 title: e.title.unwrap_or_else(|| url.clone()),
                 artist: e.uploader.or(e.channel),
                 duration: e.duration,
-                thumbnail: e.thumbnails.into_iter().last().map(|t| t.url).or(e.thumbnail),
+                thumbnail: e
+                    .thumbnails
+                    .into_iter()
+                    .last()
+                    .map(|t| t.url)
+                    .or(e.thumbnail),
                 url,
             })
         })
@@ -140,49 +164,70 @@ pub async fn download(raw_url: &str) -> Result<Download, Error> {
     let dir = tempfile::tempdir().map_err(|e| Error::Failed(e.to_string()))?;
     let dir_str = dir.path().to_string_lossy().to_string();
 
-    let stdout = run(
-        &[
-            "--ignore-config",
-            "--no-playlist",
-            "--no-warnings",
-            "--no-progress",
-            "-f",
-            "bestaudio[ext=m4a]/bestaudio",
-            "-x",
-            "--audio-format",
-            "m4a",
-            "--embed-metadata",
-            "--max-filesize",
-            "200M",
-            "-P",
-            &dir_str,
-            "-o",
-            "%(id)s.%(ext)s",
-            "--print",
-            "after_move:%(.{title,artist,uploader})j",
-            "--",
-            &url,
-        ],
-        DOWNLOAD_TIMEOUT,
-    )
-    .await?;
+    // Cookies opcionales (archivo Netscape). yt-dlp reescribe el archivo, así que se usa una copia
+    // temporal y el original puede montarse en solo lectura.
+    let mut cookie_args: Vec<String> = Vec::new();
+    if let Ok(src) = std::env::var("WM_COOKIES")
+        && !src.is_empty()
+        && tokio::fs::try_exists(&src).await.unwrap_or(false)
+    {
+        let copy = dir.path().join("cookies.txt");
+        tokio::fs::copy(&src, &copy)
+            .await
+            .map_err(|e| Error::Failed(format!("cookies: {e}")))?;
+        cookie_args = vec!["--cookies".into(), copy.to_string_lossy().into_owned()];
+    }
+
+    let mut args: Vec<&str> = cookie_args.iter().map(String::as_str).collect();
+    args.extend_from_slice(&[
+        "--ignore-config",
+        "--no-playlist",
+        "--no-warnings",
+        "--no-progress",
+        "-f",
+        "bestaudio[ext=m4a]/bestaudio",
+        "-x",
+        "--audio-format",
+        "m4a",
+        "--embed-metadata",
+        "--max-filesize",
+        "200M",
+        "-P",
+        &dir_str,
+        "-o",
+        "%(id)s.%(ext)s",
+        "--print",
+        "after_move:%(.{title,artist,uploader})j",
+        "--",
+        &url,
+    ]);
+    let stdout = run(&args, DOWNLOAD_TIMEOUT).await?;
 
     let meta: Option<Meta> = String::from_utf8_lossy(&stdout)
         .lines()
         .rev()
         .find_map(|l| serde_json::from_str(l).ok());
 
-    let file = find_m4a(dir.path().to_path_buf())
+    let file = find_m4a(dir.path().to_path_buf()).await.ok_or_else(|| {
+        Error::Failed("yt-dlp no produjo un .m4a (¿está ffmpeg instalado?)".into())
+    })?;
+    let data = tokio::fs::read(&file)
         .await
-        .ok_or_else(|| Error::Failed("yt-dlp no produjo un .m4a (¿está ffmpeg instalado?)".into()))?;
-    let data = tokio::fs::read(&file).await.map_err(|e| Error::Failed(e.to_string()))?;
+        .map_err(|e| Error::Failed(e.to_string()))?;
     // `dir` se borra al salir de la función.
 
     let (title, artist) = match meta {
-        Some(m) => (m.title.unwrap_or_else(|| "Sin título".into()), m.artist.or(m.uploader)),
+        Some(m) => (
+            m.title.unwrap_or_else(|| "Sin título".into()),
+            m.artist.or(m.uploader),
+        ),
         None => ("Sin título".into(), None),
     };
-    Ok(Download { data, title, artist })
+    Ok(Download {
+        data,
+        title,
+        artist,
+    })
 }
 
 async fn find_m4a(dir: PathBuf) -> Option<PathBuf> {
