@@ -1,7 +1,7 @@
 // Guarda la interfaz para que el reproductor y la biblioteca funcionen sin conexión.
 // Con red: siempre la versión del servidor (nunca se mezclan archivos de versiones distintas).
 // Sin red: la copia guardada. Las canciones viven en IndexedDB; /api nunca se guarda.
-const VERSION = 'wm-v10';
+const VERSION = 'wm-v11';
 const SHELL = ['/', '/style.css', '/app.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (e) => {
