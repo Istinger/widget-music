@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#121016">
+  <meta name="theme-color" content="#0a0a0a">
   <title>Widget Music</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -11,72 +11,89 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <header class="top">
-    <h1>Widget Music</h1>
-    <button id="settings-btn" class="icon-btn" aria-label="Ajustes">⚙</button>
-  </header>
+  <svg class="sprite" width="0" height="0" aria-hidden="true">
+    <defs>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" fill="currentColor"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5l10 7-10 7z" fill="currentColor"/><path d="M19 5v14" stroke="currentColor" stroke-width="2.2"/></symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 5L9 12l10 7z" fill="currentColor"/><path d="M5 5v14" stroke="currentColor" stroke-width="2.2"/></symbol>
+      <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M6 9l6 6 6-6M4 20h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M21 21l-5-5" stroke="currentColor" stroke-width="2.6"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/><circle cx="16" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="18" r="2" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2"/></symbol>
+    </defs>
+  </svg>
 
-  <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="library" class="active">Biblioteca</button>
-    <button role="tab" data-tab="search">Buscar</button>
-  </nav>
+  <main class="wrap">
+    <header class="hdr">
+      <h1>WIDGET/<span>MUSIC</span></h1>
+      <button id="settings-btn" class="ibtn" aria-label="Ajustes"><svg class="i"><use href="#i-settings"/></svg></button>
+    </header>
+    <div class="stats">
+      <div><b id="st-count">00</b>PISTAS</div>
+      <div><b id="st-size">0MB</b>EN DISCO</div>
+      <div><b id="st-net">ON</b>CONEXIÓN</div>
+    </div>
 
-  <main>
-    <section id="tab-library" class="tab active">
-      <p id="library-info" class="muted"></p>
-      <ul id="library" class="list"></ul>
-      <p id="library-empty" class="empty" hidden>Aún no tienes canciones. Ve a <b>Buscar</b> y descarga alguna.</p>
+    <form id="search-form" class="srch">
+      <span class="prompt">&gt;</span>
+      <input id="q" type="search" placeholder="buscar o pegar enlace_" autocomplete="off" enterkeyhint="search" required>
+      <button type="button" id="src" class="src" data-src="yt" aria-label="Fuente: YouTube">YT</button>
+      <button type="submit" class="go" aria-label="Buscar"><svg class="i"><use href="#i-search"/></svg></button>
+    </form>
+
+    <section id="results-sec" hidden>
+      <div class="lbl"><span id="search-status">// RESULTADOS</span><button id="clear" class="lnk">LIMPIAR <svg class="i s"><use href="#i-x"/></svg></button></div>
+      <ul id="results" class="list"></ul>
     </section>
 
-    <section id="tab-search" class="tab">
-      <form id="search-form" class="search">
-        <input id="q" type="search" placeholder="Canción, artista o enlace…" autocomplete="off" required>
-        <select id="src" aria-label="Fuente">
-          <option value="yt">YouTube</option>
-          <option value="sc">SoundCloud</option>
-        </select>
-        <button type="submit">Buscar</button>
-      </form>
-      <p id="search-status" class="muted"></p>
-      <ul id="results" class="list"></ul>
+    <section>
+      <div class="lbl"><span>// BIBLIOTECA</span></div>
+      <ul id="library" class="list"></ul>
+      <p id="library-empty" class="empty" hidden>BIBLIOTECA VACÍA_<br><small>busca una canción arriba y pulsa descargar</small></p>
     </section>
   </main>
 
   <div id="mini" class="mini" hidden>
-    <img id="mini-cover" alt="">
-    <div class="mini-text">
-      <div id="mini-title" class="title"></div>
-      <div id="mini-artist" class="artist"></div>
-    </div>
-    <button id="mini-play" class="icon-btn" aria-label="Reproducir/pausar">▶</button>
-    <button id="mini-next" class="icon-btn" aria-label="Siguiente">⏭</button>
-    <div id="mini-progress" class="mini-progress"></div>
+    <div id="mini-progress" class="prog"></div>
+    <button id="mini-open" class="mtext">
+      <span id="mini-title"></span>
+      <small id="mini-sub"></small>
+    </button>
+    <button id="mini-play" class="acc" aria-label="Reproducir/pausar"><svg class="i"><use href="#i-play"/></svg></button>
+    <button id="mini-next" aria-label="Siguiente"><svg class="i"><use href="#i-next"/></svg></button>
   </div>
 
   <div id="player" class="player" hidden>
-    <button id="player-close" class="icon-btn close" aria-label="Cerrar">⌄</button>
+    <div class="ptop">
+      <button id="player-close" class="ibtn" aria-label="Cerrar"><svg class="i l"><use href="#i-down"/></svg></button>
+      <span id="p-pos">REPRODUCIENDO</span>
+      <span class="ibtn"></span>
+    </div>
     <img id="player-cover" class="cover" alt="">
-    <div id="player-title" class="title big"></div>
-    <div id="player-artist" class="artist"></div>
-    <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Posición">
-    <div class="times"><span id="t-cur">0:00</span><span id="t-dur">0:00</span></div>
-    <div class="controls">
-      <button id="shuffle" class="icon-btn toggle" aria-label="Aleatorio">🔀</button>
-      <button id="prev" class="icon-btn" aria-label="Anterior">⏮</button>
-      <button id="play" class="icon-btn play" aria-label="Reproducir/pausar">▶</button>
-      <button id="next" class="icon-btn" aria-label="Siguiente">⏭</button>
-      <button id="repeat" class="icon-btn toggle" aria-label="Repetir">🔁</button>
+    <h2 id="player-title"></h2>
+    <div id="player-sub" class="psub"></div>
+    <div id="wave" class="wave" role="slider" tabindex="0" aria-label="Posición" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+    <div class="times"><span id="t-cur">00:00</span><span id="t-dur">00:00</span></div>
+    <div class="ctl">
+      <button id="shuffle" class="tog" aria-label="Aleatorio"><svg class="i"><use href="#i-shuffle"/></svg></button>
+      <button id="prev" aria-label="Anterior"><svg class="i"><use href="#i-prev"/></svg></button>
+      <button id="play" class="acc" aria-label="Reproducir/pausar"><svg class="i l"><use href="#i-play"/></svg></button>
+      <button id="next" aria-label="Siguiente"><svg class="i"><use href="#i-next"/></svg></button>
+      <button id="repeat" class="tog" aria-label="Repetir"><svg class="i"><use href="#i-repeat"/></svg><em>1</em></button>
     </div>
   </div>
 
   <dialog id="settings">
     <form method="dialog" id="settings-form">
-      <h2>Ajustes</h2>
-      <p id="settings-msg" class="muted">Pega el token del servidor (WM_TOKEN).</p>
-      <input id="token" type="password" placeholder="Token" autocomplete="off" required>
-      <div class="row">
-        <button type="submit" value="save">Guardar</button>
-      </div>
+      <div class="dh">// AJUSTES</div>
+      <p id="settings-msg">Pega el token del servidor (WM_TOKEN).</p>
+      <input id="token" type="password" placeholder="token_" autocomplete="off" required>
+      <button type="submit" class="acc wide">GUARDAR</button>
     </form>
   </dialog>
 
