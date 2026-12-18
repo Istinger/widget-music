@@ -90,9 +90,10 @@ function replay(node, cls) {
 
 // ---------- Aviso flotante ----------
 let toastTimer;
-function toast(text, action, ms = 4000) {
+function toast(text, action, ms = 4000, ok = false) {
   const t = $('#toast');
   $('#toast-text').textContent = text;
+  $('#toast-ok').hidden = !ok;
   const btn = $('#toast-btn');
   btn.hidden = !action;
   if (action) {
@@ -103,6 +104,41 @@ function toast(text, action, ms = 4000) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { t.hidden = true; }, ms);
 }
+
+// Deslizar para cerrar (avisos y cápsula de descargas). up: también vale hacia arriba.
+function swipeAway(node, onGone, { up = false } = {}) {
+  let sx = null, sy = 0, dx = 0, dy = 0, moved = false;
+  node.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button') && e.target.closest('button') !== node) return;
+    sx = e.clientX; sy = e.clientY; dx = dy = 0; moved = false;
+  });
+  node.addEventListener('pointermove', (e) => {
+    if (sx === null) return;
+    dx = e.clientX - sx; dy = Math.min(0, e.clientY - sy);
+    if (!moved && Math.hypot(dx, up ? dy : 0) < 8) return;
+    if (!moved) { moved = true; node.setPointerCapture(e.pointerId); }
+    const y = up && Math.abs(dy) > Math.abs(dx) ? dy : 0;
+    const x = y ? 0 : dx;
+    node.style.transform = `translate(${x}px, ${y}px)`;
+    node.style.opacity = String(1 - Math.min(Math.hypot(x, y) / 220, 0.8));
+  });
+  const end = () => {
+    if (sx === null) return;
+    sx = null;
+    if (!moved) return;
+    const from = { transform: node.style.transform, opacity: node.style.opacity };
+    node.style.transform = node.style.opacity = '';
+    const gone = Math.abs(dx) > 70 || (up && dy < -30);
+    if (!gone) { anim(node, [from, { transform: 'translate(0, 0)', opacity: 1 }], 160); return; }
+    node.hidden = true;
+    onGone();
+  };
+  node.addEventListener('pointerup', end);
+  node.addEventListener('pointercancel', end);
+  // Un deslizamiento no debe contar como toque.
+  node.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
+}
+swipeAway($('#toast'), () => clearTimeout(toastTimer));
 
 // ---------- Ajustes / token / API ----------
 const getToken = () => localStorage.getItem('wm-token') || '';
@@ -439,7 +475,7 @@ async function toggleFav(id) {
   if (current?.id === id) current.fav = t.fav;
   syncFav();
   await renderLibrary();
-  toast(t.fav ? '♥ AÑADIDA A FAVORITOS' : 'QUITADA DE FAVORITOS', null, 1800);
+  toast(t.fav ? 'Añadida a favoritos' : 'Quitada de favoritos', null, 1800);
 }
 function syncFav() {
   const on = !!current?.fav;
@@ -470,7 +506,7 @@ async function newList(withId) {
   const l = { id: Date.now().toString(36), name, ids: withId ? [withId] : [], created: Date.now() };
   await putList(l);
   await renderLibrary();
-  toast(withId ? `AÑADIDA A «${name}»` : `LISTA «${name}» CREADA`, null, 2000);
+  toast(withId ? `Añadida a «${name}»` : `Lista «${name}» creada`, null, 2000);
   return l;
 }
 $('#newlist').onclick = () => newList();
@@ -486,7 +522,7 @@ function renderPick() {
       await putList(l);
       await renderLibrary();
       renderPick();
-      toast(has ? `QUITADA DE «${l.name}»` : `AÑADIDA A «${l.name}»`, null, 1500);
+      toast(has ? `Quitada de «${l.name}»` : `Añadida a «${l.name}»`, null, 1500);
     } }, icon(has ? 'check' : 'list'), el('span', { textContent: `${l.name} · ${listTracks(l).length}` }));
   }));
 }
@@ -524,7 +560,7 @@ $('#ls-del').onclick = async () => {
   await delList(l.id);
   if (route().view === 'lista') location.replace('#/biblioteca/listas');
   await renderLibrary();
-  toast(`LISTA BORRADA: ${l.name}`, { label: 'DESHACER', run: async () => { await putList(l); renderLibrary(); } }, 6000);
+  toast(`Lista borrada: ${l.name}`, { label: 'DESHACER', run: async () => { await putList(l); renderLibrary(); } }, 6000);
 };
 
 // Hoja de acciones de una canción (acciones secundarias fuera de la vista principal).
@@ -555,12 +591,12 @@ $('#sh-unlist').onclick = async () => {
   l.ids = l.ids.filter((x) => x !== id);
   await putList(l);
   await renderLibrary();
-  toast(`QUITADA DE «${l.name}»`, { label: 'DESHACER', run: async () => { l.ids = before; await putList(l); renderLibrary(); } }, 6000);
+  toast(`Quitada de «${l.name}»`, { label: 'DESHACER', run: async () => { l.ids = before; await putList(l); renderLibrary(); } }, 6000);
 };
 $('#sh-save').onclick = async () => {
   closeSheet();
   await saveToDevice(sheetTrack);
-  toast(`GUARDADA EN DESCARGAS · ${fileName(sheetTrack)}`);
+  toast(`Guardada en Descargas · ${fileName(sheetTrack)}`);
 };
 $('#sh-del').onclick = async () => {
   closeSheet();
@@ -571,7 +607,7 @@ $('#sh-del').onclick = async () => {
   // Una web no puede borrar archivos de Descargas: se avisa de que la copia sigue allí y cómo se llama.
   const msg = t.savedToDevice
     ? `Borrada de la app. La copia «${fileName(t)}» sigue en Descargas: bórrala desde la app Archivos.`
-    : `BORRADA: ${showTitle(t.title, t.artist)}`;
+    : `Borrada: ${showTitle(t.title, t.artist)}`;
   toast(msg, { label: 'DESHACER', run: async () => { await putTrack(t); renderLibrary(); } }, t.savedToDevice ? 9000 : 6000);
 };
 $('#player-more').onclick = () => { if (current) openSheet(library.find((t) => t.id === current.id) || current, { kind: 'all', ids: queueIds() }); };
@@ -759,7 +795,35 @@ function repaint(url) {
   const n = [...active.values()].filter((d) => d.phase !== 'error').length;
   $('#dl-badge').hidden = !n;
   $('#dl-badge').textContent = n || '';
+  paintPill();
 }
+
+// ---------- Cápsula de descargas ----------
+let pillDismissed = false;
+let pillCount = 0;
+function paintPill() {
+  const list = [...active.values()].filter((d) => d.phase !== 'error');
+  const pill = $('#dlpill');
+  if (list.length > pillCount) pillDismissed = false; // una descarga nueva la vuelve a mostrar
+  pillCount = list.length;
+  if (!list.length || pillDismissed) { pill.hidden = true; return; }
+  const waiting = list.filter((d) => d.phase === 'queued').length;
+  const running = list.length - waiting;
+  const pct = Math.floor(list.reduce((a, d) => a + d.pct, 0) / list.length);
+  const ring = $('#dlpill-ring');
+  ring.classList.toggle('spin', list.every((d) => d.phase === 'queued' || d.phase === 'preparing'));
+  ring.style.setProperty('--p', pct);
+  const text = $('#dlpill-text');
+  text.replaceChildren(
+    running ? `Descargando ${running} · ` : 'En cola · ',
+    el('b', { textContent: pct + '%' }),
+  );
+  if (waiting && running) text.append(' ', el('small', { textContent: `${waiting} en cola` }));
+  pill.ariaLabel = `Descargas: ${running} en curso, ${waiting} en cola, ${pct}%. Toca para verlas`;
+  if (pill.hidden) pill.hidden = false;
+}
+$('#dlpill').onclick = () => { location.hash = '#/buscar'; };
+swipeAway($('#dlpill'), () => { pillDismissed = true; }, { up: true });
 
 function onDownloadTap(r) {
   const d = active.get(r.url);
@@ -774,7 +838,7 @@ function onDownloadTap(r) {
     if (d.jobId) api(`/jobs/${d.jobId}`, { method: 'DELETE' }).catch(() => {});
     active.delete(r.url);
     repaint(r.url);
-    toast('DESCARGA CANCELADA');
+    toast('Descarga cancelada');
     return;
   }
   d.confirmUntil = Date.now() + 3000;
@@ -846,7 +910,8 @@ async function downloadTrack(r) {
     const li = rowFor(r.url);
     if (li) { li._saved = track; li._justDone = true; }
     repaint(r.url);
-    toast(`✓ ${track.title.slice(0, 40)} · ${mb(blob.size)}${autosave() ? ' · TAMBIÉN EN DESCARGAS' : ''}`, { label: 'ESCUCHAR', run: () => playId(track.id) });
+    const shortT = showTitle(track.title, track.artist);
+    toast(`${shortT.length > 38 ? shortT.slice(0, 36).trim() + '…' : shortT} · ${mb(blob.size)}${autosave() ? ' · también en Descargas' : ''}`, { label: 'ESCUCHAR', run: () => playId(track.id) }, 5000, true);
   } catch (err) {
     if (err.name === 'AbortError') return;
     if (d.jobId) api(`/jobs/${d.jobId}`, { method: 'DELETE' }).catch(() => {});
@@ -1104,13 +1169,13 @@ $('#shuffle').onclick = () => {
   shuffle = !shuffle;
   localStorage.setItem('wm-shuffle', shuffle ? '1' : '0');
   renderModes();
-  toast(shuffle ? 'ALEATORIO: SÍ' : 'ALEATORIO: NO', null, 1500);
+  toast(shuffle ? 'Aleatorio: sí' : 'Aleatorio: no', null, 1500);
 };
 $('#repeat').onclick = () => {
   repeat = { off: 'all', all: 'one', one: 'off' }[repeat];
   localStorage.setItem('wm-repeat', repeat);
   renderModes();
-  toast({ off: 'REPETIR: NO', all: 'REPETIR: TODAS', one: 'REPETIR: UNA' }[repeat], null, 1500);
+  toast({ off: 'Repetir: no', all: 'Repetir: todas', one: 'Repetir: una' }[repeat], null, 1500);
 };
 
 // Arrastrar sobre la onda para moverse por la canción.
