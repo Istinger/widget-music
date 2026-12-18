@@ -587,7 +587,8 @@ function updateNowPlaying() {
   const size = t.size || t.blob.size;
   const kbps = t.duration ? Math.round((size * 8) / t.duration / 1000) : 0;
   $('#player-sub').textContent = `// ${t.artist || 'desconocido'} · m4a${kbps ? ` · ${kbps} kbps` : ''} · ${mb(size)}`;
-  $('#mini-sub').textContent = `${t.artist || ''} — ${fmt(audio.currentTime)} / ${fmt(t.duration)}`;
+  $('#mini-sub').textContent = t.artist || '—';
+  $('#mini-dur').textContent = fmt(t.duration);
   updatePosLabel();
   renderWave(t.peaks || fallbackPeaks(t.id));
 
@@ -710,11 +711,52 @@ wave.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowLeft') audio.currentTime = Math.max(0, audio.currentTime - 5);
 });
 
+// Barra del mini-reproductor: tocar o arrastrar para adelantar/retroceder.
+const miniSeek = $('#mini-seek');
+let miniDrag = false;
+function paintMini(ratio) {
+  $('#mini-progress').style.width = ratio * 100 + '%';
+  miniSeek.querySelector('b').style.left = ratio * 100 + '%';
+  $('#mini-cur').textContent = fmt(ratio * (audio.duration || 0));
+  miniSeek.ariaValueNow = String(Math.round(ratio * 100));
+  miniSeek.ariaValueText = `${fmt(ratio * (audio.duration || 0))} de ${fmt(audio.duration)}`;
+}
+const miniRatio = (x) => {
+  const r = miniSeek.getBoundingClientRect();
+  return Math.min(1, Math.max(0, (x - r.left) / r.width));
+};
+miniSeek.addEventListener('pointerdown', (e) => {
+  if (!audio.duration) return;
+  miniDrag = true;
+  miniSeek.classList.add('drag');
+  miniSeek.setPointerCapture(e.pointerId);
+  paintMini(miniRatio(e.clientX));
+});
+miniSeek.addEventListener('pointermove', (e) => { if (miniDrag) paintMini(miniRatio(e.clientX)); });
+const endMini = (e, commit) => {
+  if (!miniDrag) return;
+  miniDrag = false;
+  miniSeek.classList.remove('drag');
+  if (commit) audio.currentTime = miniRatio(e.clientX) * audio.duration;
+  else paintMini(audio.currentTime / audio.duration);
+};
+miniSeek.addEventListener('pointerup', (e) => endMini(e, true));
+miniSeek.addEventListener('pointercancel', (e) => endMini(e, false));
+miniSeek.addEventListener('keydown', (e) => {
+  if (!audio.duration) return;
+  const step = { ArrowRight: 10, ArrowUp: 10, ArrowLeft: -10, ArrowDown: -10 }[e.key];
+  if (e.key === 'Home') audio.currentTime = 0;
+  else if (e.key === 'End') audio.currentTime = audio.duration - 1;
+  else if (step) audio.currentTime = Math.min(audio.duration, Math.max(0, audio.currentTime + step));
+  else return;
+  e.preventDefault();
+});
+
 let lastSaved = 0;
 audio.addEventListener('timeupdate', () => {
   const p = audio.duration ? audio.currentTime / audio.duration : 0;
-  $('#mini-progress').style.width = p * 100 + '%';
-  $('#mini-sub').textContent = `${current?.artist || ''} — ${fmt(audio.currentTime)} / ${fmt(audio.duration)}`;
+  if (!miniDrag) paintMini(p);
+  $('#mini-dur').textContent = fmt(audio.duration);
   if (!dragging) {
     paintProgress(p);
     $('#t-cur').textContent = fmt(audio.currentTime);

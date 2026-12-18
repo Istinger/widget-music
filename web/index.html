@@ -82,7 +82,13 @@
   </main>
 
   <div id="mini" class="mini" hidden>
-    <div id="mini-progress" class="prog"></div>
+    <div class="mseek">
+      <span id="mini-cur" class="mt">00:00</span>
+      <div id="mini-seek" class="seek" role="slider" tabindex="0" aria-label="Posición en la canción" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="track"><i id="mini-progress"></i><b></b></div>
+      </div>
+      <span id="mini-dur" class="mt">00:00</span>
+    </div>
     <button id="mini-open" class="mtext" aria-label="Abrir reproductor">
       <span id="mini-title"></span>
       <small id="mini-sub"></small>
