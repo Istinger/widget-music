@@ -146,7 +146,10 @@ async function saveToDevice(t) {
 let reachable = true;
 async function checkServer() {
   try {
-    const r = await fetch('/api/ping', { cache: 'no-store', headers: { Authorization: 'Bearer ' + getToken() }, signal: AbortSignal.timeout(5000) });
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const r = await fetch('/api/ping', { cache: 'no-store', headers: { Authorization: 'Bearer ' + getToken() }, signal: ctrl.signal });
+    clearTimeout(timer);
     reachable = r.ok || r.status === 401;
   } catch {
     reachable = false;
