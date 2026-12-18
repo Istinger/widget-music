@@ -17,6 +17,17 @@ use tokio::{sync::Semaphore, task::AbortHandle};
 use crate::ytdlp::{self, Progress};
 
 const MAX_JOBS: usize = 20;
+
+/// YouTube pide "confirma que no eres un bot" si la misma sesión (cookies) descarga dos cosas a
+/// la vez. Por eso las descargas de YouTube van de una en una; SoundCloud no tiene ese límite.
+static YT_TURN: Semaphore = Semaphore::const_new(1);
+
+fn is_youtube(url: &str) -> bool {
+    url::Url::parse(url)
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_ascii_lowercase))
+        .is_some_and(|h| h == "youtu.be" || h == "youtube.com" || h.ends_with(".youtube.com"))
+}
 const JOB_TTL: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Clone, Serialize)]
@@ -99,13 +110,20 @@ impl Jobs {
         let jobs = self.clone();
         let job_id = id.clone();
         let handle = tokio::spawn(async move {
+            // Primero el turno de YouTube y después el cupo general, para que una canción que
+            // espera turno no le quite el cupo a una de SoundCloud.
+            let _turn = if is_youtube(&url) {
+                YT_TURN.acquire().await.ok()
+            } else {
+                None
+            };
             let _permit = limit.acquire_owned().await;
             let dir = match tempfile::tempdir() {
                 Ok(d) => d,
                 Err(e) => return jobs.fail(&job_id, e.to_string()),
             };
             jobs.update(&job_id, |s| s.state = "downloading");
-            let result = ytdlp::download(&url, dir.path(), |p| {
+            let on_progress = |p: Progress| {
                 jobs.update(&job_id, |s| match p {
                     Progress::Downloading { done, total } => {
                         s.done = done;
@@ -120,8 +138,20 @@ impl Jobs {
                         s.percent = 100.0;
                     }
                 })
-            })
-            .await;
+            };
+            let mut result = ytdlp::download(&url, dir.path(), &on_progress, true).await;
+            // Si YouTube pide "confirma que no eres un bot": cuando hay cookies suele ser porque
+            // YouTube las invalidó (las rota), así que se prueba al momento sin ellas; si no hay
+            // cookies, se espera un poco y se reintenta una vez.
+            if result.as_ref().err().is_some_and(ytdlp::is_bot_check) {
+                let cookies = ytdlp::has_cookies();
+                if cookies {
+                    eprintln!("YouTube rechazó las cookies: reintento sin cookies");
+                } else {
+                    tokio::time::sleep(Duration::from_secs(8)).await;
+                }
+                result = ytdlp::download(&url, dir.path(), &on_progress, !cookies).await;
+            }
             match result {
                 Ok(d) => {
                     let mut map = jobs.map.lock().unwrap();
@@ -138,6 +168,12 @@ impl Jobs {
                 }
                 Err(ytdlp::Error::BadInput(m)) => jobs.fail(&job_id, m.into()),
                 Err(ytdlp::Error::Failed(m)) => jobs.fail(&job_id, m),
+            }
+            // Una pausa breve entre canciones de YouTube: muchas seguidas sin respiro hacen que
+            // pida la verificación anti-bots.
+            drop(_permit);
+            if _turn.is_some() {
+                tokio::time::sleep(Duration::from_secs(3)).await;
             }
         });
 

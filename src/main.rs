@@ -27,6 +27,8 @@ pub struct AppState {
     pub token: String,
     /// Límite de procesos yt-dlp simultáneos (búsquedas y descargas).
     limit: Arc<Semaphore>,
+    /// Búsquedas aparte: no esperan a que terminen las descargas.
+    search_limit: Semaphore,
     jobs: Arc<jobs::Jobs>,
 }
 
@@ -60,11 +62,13 @@ async fn main() {
     let state = Arc::new(AppState {
         token,
         limit: Arc::new(Semaphore::new(max_jobs)),
+        search_limit: Semaphore::new(3),
         jobs: Arc::new(jobs::Jobs::default()),
     });
 
     let api = Router::new()
         .route("/search", get(search))
+        .route("/albums", get(albums))
         .route("/jobs", post(create_job))
         .route("/jobs/{id}", get(job_status).delete(delete_job))
         .route("/jobs/{id}/file", get(job_file))
@@ -110,8 +114,24 @@ async fn search(
     State(state): State<Arc<AppState>>,
     Query(p): Query<SearchParams>,
 ) -> Result<Json<Vec<ytdlp::SearchResult>>, ytdlp::Error> {
-    let _permit = state.limit.acquire().await.expect("semaphore closed");
+    let _permit = state
+        .search_limit
+        .acquire()
+        .await
+        .expect("semaphore closed");
     ytdlp::search(&p.q, &p.src).await.map(Json)
+}
+
+async fn albums(
+    State(state): State<Arc<AppState>>,
+    Query(p): Query<SearchParams>,
+) -> Result<Json<Vec<ytdlp::Album>>, ytdlp::Error> {
+    let _permit = state
+        .search_limit
+        .acquire()
+        .await
+        .expect("semaphore closed");
+    ytdlp::albums(&p.q).await.map(Json)
 }
 
 #[derive(Deserialize)]
@@ -184,7 +204,11 @@ async fn static_file(uri: Uri, headers: HeaderMap) -> Response {
         (header::ETAG, etag.clone()),
         (header::CACHE_CONTROL, "no-cache".to_string()),
     ];
-    if headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) == Some(etag.as_str()) {
+    if headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        == Some(etag.as_str())
+    {
         return (StatusCode::NOT_MODIFIED, cache).into_response();
     }
     let mime = mime_guess::from_path(path).first_or_octet_stream();

@@ -74,6 +74,16 @@ fn spawn(args: &[&str]) -> Result<tokio::process::Child, Error> {
         .map_err(|e| Error::Failed(format!("no se pudo ejecutar yt-dlp: {e}")))
 }
 
+/// ¿Falló porque YouTube pidió "confirma que no eres un bot"?
+pub fn is_bot_check(e: &Error) -> bool {
+    matches!(e, Error::Failed(m) if m == BOT_CHECK_MSG)
+}
+
+/// ¿Hay archivo de cookies configurado?
+pub fn has_cookies() -> bool {
+    std::env::var("WM_COOKIES").is_ok_and(|p| !p.is_empty() && Path::new(&p).exists())
+}
+
 fn failure(stderr: &str) -> Error {
     eprintln!("yt-dlp falló: {stderr}");
     if stderr.contains("confirm you") && stderr.contains("not a bot") {
@@ -89,6 +99,8 @@ fn failure(stderr: &str) -> Error {
 
 #[derive(Deserialize)]
 struct Playlist {
+    title: Option<String>,
+    webpage_url: Option<String>,
     #[serde(default)]
     entries: Vec<Entry>,
 }
@@ -121,45 +133,162 @@ pub async fn search(query: &str, source: &str) -> Result<Vec<SearchResult>, Erro
         _ => "ytsearch10",
     };
     let target = format!("{prefix}:{query}");
-    let child = spawn(&[
-        "--flat-playlist",
-        "-J",
-        "--no-warnings",
-        "--ignore-config",
-        "--",
-        &target,
-    ])?;
-    let out = tokio::time::timeout(SEARCH_TIMEOUT, child.wait_with_output())
+    let list = flat(&target, None).await?;
+    Ok(list
+        .entries
+        .into_iter()
+        .filter_map(Entry::into_result)
+        .collect())
+}
+
+/// Lista plana de yt-dlp (`--flat-playlist -J`): búsquedas, álbumes, listas.
+async fn flat(target: &str, items: Option<&str>) -> Result<Playlist, Error> {
+    let mut args = vec!["--flat-playlist", "-J", "--no-warnings", "--ignore-config"];
+    if let Some(range) = items {
+        args.extend(["-I", range]);
+    }
+    args.extend(["--", target]);
+    let out = tokio::time::timeout(SEARCH_TIMEOUT, spawn(&args)?.wait_with_output())
         .await
         .map_err(|_| Error::Failed("yt-dlp tardó demasiado".into()))?
         .map_err(|e| Error::Failed(e.to_string()))?;
     if !out.status.success() {
         return Err(failure(&String::from_utf8_lossy(&out.stderr)));
     }
+    serde_json::from_slice(&out.stdout)
+        .map_err(|e| Error::Failed(format!("respuesta inesperada: {e}")))
+}
 
-    let list: Playlist = serde_json::from_slice(&out.stdout)
-        .map_err(|e| Error::Failed(format!("respuesta inesperada: {e}")))?;
+impl Entry {
+    fn into_result(self) -> Option<SearchResult> {
+        let url = self.webpage_url.or(self.url)?;
+        Some(SearchResult {
+            title: self.title.unwrap_or_else(|| url.clone()),
+            artist: self.uploader.or(self.channel),
+            duration: self.duration,
+            thumbnail: self
+                .thumbnails
+                .into_iter()
+                .last()
+                .map(|t| t.url)
+                .or(self.thumbnail)
+                .map(small_artwork),
+            url,
+        })
+    }
+}
 
-    Ok(list
+#[derive(Serialize)]
+pub struct Album {
+    pub title: String,
+    /// "Álbum", "EP" o "Sencillo".
+    pub kind: &'static str,
+    pub artist: Option<String>,
+    pub thumbnail: Option<String>,
+    pub url: String,
+    pub tracks: Vec<SearchResult>,
+}
+
+const MAX_ALBUMS: usize = 8;
+
+/// Álbumes oficiales de YouTube Music que coinciden con la búsqueda, con sus canciones.
+/// Es solo una búsqueda: no hay recomendaciones ni historial.
+pub async fn albums(query: &str) -> Result<Vec<Album>, Error> {
+    let query = query.trim();
+    if query.is_empty() || query.len() > MAX_QUERY_LEN {
+        return Err(Error::BadInput("búsqueda vacía o demasiado larga"));
+    }
+    let target = format!(
+        "https://music.youtube.com/search?q={}#albums",
+        urlencoding::encode(query)
+    );
+    let found = flat(&target, Some(&format!("1:{MAX_ALBUMS}"))).await?;
+    let ids: Vec<String> = found
         .entries
         .into_iter()
-        .filter_map(|e| {
-            let url = e.webpage_url.or(e.url)?;
-            Some(SearchResult {
-                title: e.title.unwrap_or_else(|| url.clone()),
-                artist: e.uploader.or(e.channel),
-                duration: e.duration,
-                thumbnail: e
-                    .thumbnails
-                    .into_iter()
-                    .last()
-                    .map(|t| t.url)
-                    .or(e.thumbnail)
-                    .map(small_artwork),
-                url,
-            })
+        .filter_map(|e| e.url.or(e.webpage_url))
+        .filter(|u| u.starts_with("https://music.youtube.com/browse/MPREb_"))
+        .collect();
+
+    // Se abren los álbumes en paralelo (son rápidos) y se respeta el orden de la búsqueda.
+    let mut set = tokio::task::JoinSet::new();
+    for (i, url) in ids.into_iter().enumerate() {
+        set.spawn(async move { (i, flat(&url, None).await) });
+    }
+    let mut out: Vec<(usize, Album)> = Vec::new();
+    while let Some(res) = set.join_next().await {
+        let Ok((i, Ok(list))) = res else { continue };
+        if let Some(album) = list.into_album() {
+            out.push((i, album));
+        }
+    }
+    out.sort_by_key(|(i, _)| *i);
+    Ok(out.into_iter().map(|(_, a)| a).collect())
+}
+
+impl Playlist {
+    fn into_album(self) -> Option<Album> {
+        let raw = self.title?;
+        let (kind, title) = match raw.split_once(" - ") {
+            Some(("Album", t)) => ("Álbum", t),
+            Some(("EP", t)) => ("EP", t),
+            Some(("Single", t)) => ("Sencillo", t),
+            _ => ("Álbum", raw.as_str()),
+        };
+        let mut tracks: Vec<SearchResult> = self
+            .entries
+            .into_iter()
+            .filter_map(Entry::into_result)
+            .collect();
+        if tracks.is_empty() {
+            return None;
+        }
+        // La miniatura de cada pista es la portada del álbum: enlace estable, sin firma que caduque.
+        for t in &mut tracks {
+            t.thumbnail = video_thumb(&t.url).or(t.thumbnail.take());
+        }
+        // Artista: el canal que más se repite, sin el sufijo " - Topic" ni el genérico "Release - Topic".
+        let mut counts: Vec<(String, usize)> = Vec::new();
+        for a in tracks.iter().filter_map(|t| t.artist.as_deref()) {
+            if a == "Release - Topic" {
+                continue;
+            }
+            let a = a.strip_suffix(" - Topic").unwrap_or(a).to_string();
+            match counts.iter_mut().find(|(n, _)| *n == a) {
+                Some((_, c)) => *c += 1,
+                None => counts.push((a, 1)),
+            }
+        }
+        let artist = counts.into_iter().max_by_key(|(_, c)| *c).map(|(a, _)| a);
+        for t in &mut tracks {
+            t.artist = match t.artist.take() {
+                Some(a) if a == "Release - Topic" => artist.clone(),
+                Some(a) => Some(a.strip_suffix(" - Topic").map(str::to_string).unwrap_or(a)),
+                None => artist.clone(),
+            };
+        }
+        let kind = if tracks.len() == 1 { "Sencillo" } else { kind };
+        Some(Album {
+            title: title.to_string(),
+            kind,
+            artist,
+            thumbnail: tracks[0].thumbnail.clone(),
+            url: self.webpage_url?,
+            tracks,
         })
-        .collect())
+    }
+}
+
+/// `https://i.ytimg.com/vi/<id>/hqdefault.jpg` para un enlace de YouTube / YT Music.
+fn video_thumb(url: &str) -> Option<String> {
+    let id = url::Url::parse(url)
+        .ok()?
+        .query_pairs()
+        .find(|(k, _)| k == "v")?
+        .1
+        .into_owned();
+    // "#sq" marca la portada cuadrada dentro de la miniatura 4:3 (la web recorta las franjas).
+    Some(format!("https://i.ytimg.com/vi/{id}/hqdefault.jpg#sq"))
 }
 
 #[derive(Deserialize)]
@@ -184,6 +313,7 @@ pub async fn download(
     raw_url: &str,
     dir: &Path,
     on_progress: impl Fn(Progress),
+    use_cookies: bool,
 ) -> Result<Download, Error> {
     let url = validate_url(raw_url)?;
     let dir_str = dir.to_string_lossy().to_string();
@@ -191,7 +321,8 @@ pub async fn download(
     // Cookies opcionales (archivo Netscape). yt-dlp reescribe el archivo, así que se usa una copia
     // temporal y el original puede montarse en solo lectura.
     let mut cookie_args: Vec<String> = Vec::new();
-    if let Ok(src) = std::env::var("WM_COOKIES")
+    if use_cookies
+        && let Ok(src) = std::env::var("WM_COOKIES")
         && !src.is_empty()
         && tokio::fs::try_exists(&src).await.unwrap_or(false)
     {
@@ -325,7 +456,16 @@ fn small_artwork(url: String) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Progress, parse_progress, validate_url};
+    use super::{Progress, parse_progress, validate_url, video_thumb};
+
+    #[test]
+    fn album_track_thumbnail_is_stable() {
+        assert_eq!(
+            video_thumb("https://music.youtube.com/watch?v=yPFZu_-PbyM").as_deref(),
+            Some("https://i.ytimg.com/vi/yPFZu_-PbyM/hqdefault.jpg#sq")
+        );
+        assert_eq!(video_thumb("https://soundcloud.com/a/b"), None);
+    }
 
     #[test]
     fn allows_known_hosts() {

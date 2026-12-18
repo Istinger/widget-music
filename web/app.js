@@ -642,9 +642,9 @@ let source = localStorage.getItem('wm-src') || 'yt';
 const sourceName = (s) => (s === 'yt' ? 'YOUTUBE' : 'SOUNDCLOUD');
 
 function renderSource() {
-  document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.src === source)));
+  document.querySelectorAll('.seg [data-src]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.src === source)));
 }
-document.querySelectorAll('.seg button').forEach((b) => {
+document.querySelectorAll('.seg [data-src]').forEach((b) => {
   b.onclick = () => {
     source = b.dataset.src;
     localStorage.setItem('wm-src', source);
@@ -652,6 +652,21 @@ document.querySelectorAll('.seg button').forEach((b) => {
     if ($('#q').value.trim() && !$('#results-sec').hidden) $('#search-form').requestSubmit();
   };
 });
+
+// Canciones o álbumes (los álbumes vienen de YouTube Music).
+let mode = localStorage.getItem('wm-mode') || 'songs';
+function renderMode() {
+  document.querySelectorAll('#mode-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+}
+document.querySelectorAll('#mode-seg button').forEach((b) => {
+  b.onclick = () => {
+    mode = b.dataset.mode;
+    localStorage.setItem('wm-mode', mode);
+    renderMode();
+    if ($('#q').value.trim() && !$('#results-sec').hidden) $('#search-form').requestSubmit();
+  };
+});
+renderMode();
 
 // Búsquedas recientes.
 const recents = () => JSON.parse(localStorage.getItem('wm-recent') || '[]');
@@ -705,6 +720,7 @@ $('#search-form').addEventListener('submit', async (e) => {
     return;
   }
   pushRecent(q);
+  if (mode === 'albums') return searchAlbums(q);
   status.textContent = `// BUSCANDO EN ${sourceName(source)}…`;
   ul.replaceChildren(...skeleton());
   try {
@@ -724,6 +740,92 @@ $('#search-form').addEventListener('submit', async (e) => {
     status.textContent = '// ERROR: ' + err.message;
     status.classList.add('err');
   }
+});
+
+// ---------- Álbumes ----------
+// Solo es una búsqueda en YouTube Music: no hay recomendaciones ni historial de escucha.
+let albumsFound = [];
+let albumAllPaint = null;
+async function searchAlbums(q) {
+  const ul = $('#results');
+  const status = $('#search-status');
+  if (source !== 'yt') {
+    status.textContent = '// ÁLBUMES';
+    ul.replaceChildren(el('li', { className: 'noresults' },
+      'Los álbumes se buscan en YouTube Music.', el('br'),
+      el('button', { className: 'ghost', textContent: 'BUSCAR EN YOUTUBE', onclick: () => document.querySelector('.seg [data-src="yt"]').click() })));
+    return;
+  }
+  status.textContent = '// BUSCANDO ÁLBUMES…';
+  ul.replaceChildren(...skeleton());
+  try {
+    albumsFound = await (await api(`/albums?q=${encodeURIComponent(q)}`)).json();
+    if ($('#q').value.trim() !== q || mode !== 'albums') return; // el usuario ya cambió de búsqueda
+    showAlbumList();
+  } catch (err) {
+    ul.replaceChildren();
+    status.textContent = '// ERROR: ' + err.message;
+    status.classList.add('err');
+  }
+}
+
+const albumSub = (a) => [a.kind, a.artist, `${a.tracks.length} ${a.tracks.length === 1 ? 'canción' : 'canciones'}`].filter(Boolean).join(' · ');
+
+function showAlbumList() {
+  const ul = $('#results');
+  $('#search-status').textContent = `// ${albumsFound.length} ÁLBUMES EN YOUTUBE MUSIC`;
+  if (!albumsFound.length) {
+    ul.replaceChildren(el('li', { className: 'noresults' }, `No encontré álbumes para «${$('#q').value.trim()}». Prueba con el nombre del artista.`));
+    return;
+  }
+  ul.replaceChildren(...albumsFound.map((a, i) => {
+    const li = el('li', { className: 'tr alb' });
+    li.append(el('button', { className: 'meta', onclick: () => openFoundAlbum(i) },
+      cover(a.thumbnail, 64),
+      el('span', { className: 'tx' }, el('span', { className: 't', textContent: a.title }), el('span', { className: 'a', textContent: albumSub(a) })),
+      icon('back', 'chev')));
+    return li;
+  }));
+}
+
+function openFoundAlbum(i, push = true) {
+  const a = albumsFound[i];
+  if (!a) return;
+  if (push) history.pushState({ album: i }, '');
+  const ul = $('#results');
+  $('#search-status').textContent = '// ÁLBUM';
+  const tracks = a.tracks.map((t) => ({ ...t, album: a.title, thumbnail: t.thumbnail || a.thumbnail }));
+  const all = el('button', { className: 'acc' }, icon('download'), el('span'));
+  const paintAll = async () => {
+    const pending = [];
+    let busy = 0;
+    for (const t of tracks) {
+      const d = active.get(t.url);
+      if (d && d.phase !== 'error') busy++;
+      else if (!(await getTrack(t.url))) pending.push(t);
+    }
+    all.disabled = !pending.length;
+    all.querySelector('span').textContent = pending.length ? `Descargar todo (${pending.length})` : busy ? `Descargando ${busy}…` : 'Todo en tu biblioteca';
+    all.onclick = () => { pending.forEach((t) => downloadTrack(t)); paintAll(); };
+  };
+  albumAllPaint = () => { if (all.isConnected) paintAll(); else albumAllPaint = null; };
+  const head = el('li', { className: 'albhead' },
+    cover(a.thumbnail, 112),
+    el('div', {},
+      el('span', { className: 'dk', textContent: a.kind.toUpperCase() }),
+      el('h2', { textContent: a.title }),
+      el('p', { textContent: [a.artist, `${a.tracks.length} canciones`].filter(Boolean).join(' · ') })),
+    el('div', { className: 'dact' }, all));
+  head.classList.add('dhead');
+  const back = el('li', { className: 'albhead' }, el('button', { className: 'lnk albback', onclick: () => history.back() }, icon('back'), 'Álbumes'));
+  ul.replaceChildren(back, head, ...tracks.map((t, n) => resultItem(t, n)));
+  paintAll();
+  scrollTo(0, 0);
+}
+addEventListener('popstate', (e) => {
+  if (mode !== 'albums' || !albumsFound.length || $('#results-sec').hidden) return;
+  if (Number.isInteger(e.state?.album)) openFoundAlbum(e.state.album, false);
+  else if (document.querySelector('#results .albhead')) showAlbumList();
 });
 
 // ---------- Descargas con progreso ----------
@@ -824,6 +926,7 @@ function repaint(url) {
   $('#dl-badge').textContent = n || '';
   paintPill();
   if ($('#dlsheet').open) paintDlSheet();
+  albumAllPaint?.();
 }
 
 // ---------- Cápsula de descargas ----------
@@ -979,7 +1082,7 @@ async function downloadTrack(r) {
       id: r.url,
       title: st.title || r.title,
       artist: st.artist || r.artist || '',
-      album: st.album || '',
+      album: st.album || r.album || '',
       peaks: await computePeaks(blob, duration),
       thumbnail: r.thumbnail || '',
       duration,

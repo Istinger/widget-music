@@ -384,3 +384,20 @@ body.playing .tr.on .eq i:nth-child(3) { animation-delay: -.8s; }
 @keyframes indet { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 .dl-list .ibtn { width: 44px; height: 44px; border-radius: 50%; color: var(--muted); flex: none; }
 .dl-empty { color: var(--muted); font-size: 14px; text-align: center; padding: 16px 0; }
+
+/* Álbumes en Buscar */
+#mode-seg { margin-top: 8px; }
+.tr.alb .meta { padding-right: 4px; }
+.tr.alb .chev { width: 20px; height: 20px; color: var(--muted); transform: rotate(180deg); flex: none; }
+.tr.alb img, .tr.alb .ph { width: 64px; height: 64px; }
+.albhead { list-style: none; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 8px; }
+.albhead img, .albhead .ph { width: 112px; height: 112px; border-radius: var(--r-md); object-fit: cover; flex: none; background: var(--card); }
+.albhead > div { min-width: 0; flex: 1; }
+.albhead h2 { font-size: clamp(20px, 6vw, 26px); }
+.albhead .dact { flex-basis: 100%; margin-top: 0; }
+.albhead .dact .acc { flex: 1; height: 52px; padding: 0 18px; font-size: 15px; display: inline-flex; gap: 10px; align-items: center; justify-content: center; white-space: nowrap; }
+.albhead .dact .acc:disabled { background: var(--card-2); color: var(--muted); box-shadow: none; }
+.albback { margin: 0 0 8px -8px; display: inline-flex; gap: 4px; align-items: center; }
+/* Portadas de YouTube Music: la miniatura 4:3 (480×360) lleva un cuadro 16:9 y, dentro, el arte
+   cuadrado de 270×270; se recorta justo el arte. */
+img[src$="#sq"] { object-fit: cover; object-view-box: inset(12.5% 21.875%); }

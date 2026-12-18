@@ -32,6 +32,10 @@ pub async fn require_token(
     } else {
         (StatusCode::UNAUTHORIZED, "token inválido").into_response()
     };
-    eprintln!("{method} {path} → {} ({} ms)", res.status().as_u16(), start.elapsed().as_millis());
+    eprintln!(
+        "{method} {path} → {} ({} ms)",
+        res.status().as_u16(),
+        start.elapsed().as_millis()
+    );
     res
 }
