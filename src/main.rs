@@ -10,7 +10,7 @@ use std::{
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
-    http::{HeaderValue, StatusCode, Uri, header},
+    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
     middleware,
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -167,28 +167,33 @@ async fn delete_job(State(state): State<Arc<AppState>>, Path(id): Path<String>) 
     }
 }
 
-async fn static_file(uri: Uri) -> Response {
+async fn static_file(uri: Uri, headers: HeaderMap) -> Response {
     let path = uri.path().trim_start_matches('/');
     let path = if path.is_empty() { "index.html" } else { path };
-    match Assets::get(path) {
-        Some(file) => {
-            let mime = mime_guess::from_path(path).first_or_octet_stream();
-            let cache = if path == "sw.js" || path == "index.html" {
-                "no-cache"
-            } else {
-                "public, max-age=3600"
-            };
-            (
-                [
-                    (header::CONTENT_TYPE, mime.as_ref().to_string()),
-                    (header::CACHE_CONTROL, cache.to_string()),
-                ],
-                file.data.into_owned(),
-            )
-                .into_response()
-        }
-        None => (StatusCode::NOT_FOUND, "no encontrado").into_response(),
+    let Some(file) = Assets::get(path) else {
+        return (StatusCode::NOT_FOUND, "no encontrado").into_response();
+    };
+    // Siempre se revalida con la huella del contenido: el teléfono nunca mezcla
+    // un index.html nuevo con un app.js o style.css viejos.
+    let etag: String = file.metadata.sha256_hash()[..8]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let etag = format!("\"{etag}\"");
+    let cache = [
+        (header::ETAG, etag.clone()),
+        (header::CACHE_CONTROL, "no-cache".to_string()),
+    ];
+    if headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()) == Some(etag.as_str()) {
+        return (StatusCode::NOT_MODIFIED, cache).into_response();
     }
+    let mime = mime_guess::from_path(path).first_or_octet_stream();
+    (
+        [(header::CONTENT_TYPE, mime.as_ref().to_string())],
+        cache,
+        file.data.into_owned(),
+    )
+        .into_response()
 }
 
 async fn security_headers(mut resp: Response) -> Response {

@@ -88,6 +88,7 @@ button.meta:active { background: var(--surface); }
 .tr .t { display: block; font-size: 15px; font-weight: 700; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; }
 .tr .a { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
 .tr .a b { color: var(--fg); font-weight: 700; }
+.tr .a b.warn { color: var(--acc); }
 .tr .a.err { color: var(--acc); white-space: normal; }
 .tr .d { font-size: 13px; color: var(--muted); flex: none; text-align: right; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .tr .d b { display: block; color: var(--fg); font-weight: 700; }

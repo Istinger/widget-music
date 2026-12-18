@@ -379,7 +379,13 @@ function paintRow(li) {
     return;
   }
   btn.append(icon('download'));
-  btn.ariaLabel = `Descargar ${r.title}${r.duration ? ', ' + estimate(r.duration) : ''}`;
+  // SoundCloud solo deja bajar 30 s de las canciones de pago (Go+): se avisa antes de descargar.
+  const preview = /(^|\.)soundcloud\.com\//.test(r.url.replace(/^https?:\/\//, '')) && Math.round(r.duration) === 30;
+  btn.ariaLabel = `Descargar ${r.title}${preview ? ', solo vista previa de 30 segundos' : r.duration ? ', ' + estimate(r.duration) : ''}`;
+  if (preview) {
+    sub.replaceChildren(r.artist ? r.artist + ' · ' : '', el('b', { className: 'warn', textContent: 'SOLO PREVIA 30 s' }));
+    return;
+  }
   sub.replaceChildren([r.artist, r.duration ? fmt(r.duration) : ''].filter(Boolean).join(' · '));
   if (r.duration) sub.append(' · ', el('b', { textContent: estimate(r.duration) }));
 }
@@ -744,4 +750,12 @@ renderLibrary().then(() => {
   if (last && library.some((t) => t.id === last.id)) playId(last.id, { autoplay: false, at: last.t, pushHistory: false });
 });
 if (!getToken()) openSettings('Para empezar, pega el token de tu servidor. Está en el archivo .env (WM_TOKEN).');
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+if ('serviceWorker' in navigator) {
+  // Si llega una versión nueva de la app, recarga una vez para no quedar a medias.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && !reloaded) { reloaded = true; location.reload(); }
+  });
+  navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' });
+}
