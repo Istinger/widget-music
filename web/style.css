@@ -107,7 +107,8 @@ form:has(#q:disabled) .seg, form:has(#q:disabled) .srch { opacity: .45; }
 .tr .n { display: none; }
 .tr img, .tr .ph { width: 52px; height: 52px; flex: none; border-radius: var(--r-sm); background: var(--card); }
 .tr .tx { min-width: 0; flex: 1; display: block; }
-.tr .t { display: block; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.35; }
+.tr .t { font-size: 15px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tr .a { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
 .tr .a b { color: var(--fg); font-weight: 700; }
 .tr .a b.warn, .tr .a b.fav { color: var(--acc); }
@@ -158,7 +159,7 @@ form:has(#q:disabled) .seg, form:has(#q:disabled) .srch { opacity: .45; }
 .hero .cv { width: 64px; height: 64px; flex: none; border-radius: var(--r-md); overflow: hidden; background: var(--card-2); }
 .hero .cv img, .hero .cv .ph { width: 64px; height: 64px; display: block; }
 .hero .tx { flex: 1; min-width: 0; }
-.hero .t { display: block; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero .t { display: block; font-weight: 800; }
 .hero .a { display: block; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .hero button { width: 56px; height: 56px; border-radius: 50%; flex: none; box-shadow: 0 8px 24px #ff6a1340; }
 
@@ -168,7 +169,8 @@ form:has(#q:disabled) .seg, form:has(#q:disabled) .srch { opacity: .45; }
 .card:active { background: var(--card-2); }
 .card .cv { display: block; aspect-ratio: 1; background: var(--card-2); margin-bottom: 8px; overflow: hidden; border-radius: var(--r-md); }
 .card .cv img, .card .cv .ph { width: 100%; height: 100%; display: block; }
-.card .t { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+.card .t { font-size: 14px; font-weight: 700; line-height: 1.3; padding: 0 4px; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .card .a { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
 
 /* Listas */
@@ -201,7 +203,7 @@ form:has(#q:disabled) .seg, form:has(#q:disabled) .srch { opacity: .45; }
 .mini .mtext:active { transform: none; background: var(--card); }
 .mcv { width: 44px; height: 44px; border-radius: 50%; background: var(--card) center/50% no-repeat url(/icon.svg); flex: none; }
 .mtx { min-width: 0; display: flex; flex-direction: column; }
-#mini-title { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mini-title { display: block; font-weight: 700; font-size: 14px; }
 .mini .mtext small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini > button:not(.mtext) { width: 48px; height: 48px; border-radius: 50%; flex: none; margin-left: 4px; }
 .mini #mini-next { background: var(--card); }
@@ -214,7 +216,9 @@ form:has(#q:disabled) .seg, form:has(#q:disabled) .srch { opacity: .45; }
 .tabbar a { position: relative; height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   font-size: 12px; font-weight: 600; color: var(--muted); border-radius: var(--pill); transition: color .15s ease-out, background-color .15s ease-out; }
 .tabbar a:hover { color: var(--fg); }
-.tabbar a.on { background: var(--acc-soft); color: var(--acc); }
+.tabbar a.on { color: var(--acc); }
+.tabbar a { z-index: 1; }
+.tpill { position: absolute; top: 6px; left: 0; height: 56px; width: 0; border-radius: var(--pill); background: var(--acc-soft); transition: transform .22s cubic-bezier(.2,.8,.2,1), width .22s cubic-bezier(.2,.8,.2,1); }
 .tabbar a:focus-visible { outline-offset: -2px; }
 .badge { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--pill); background: var(--acc); color: var(--on-acc);
   font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; }
@@ -238,7 +242,7 @@ form:has(#q:disabled) .seg, form:has(#q:disabled) .srch { opacity: .45; }
 .ring .art { position: absolute; inset: 9%; width: 82%; height: 82%; border-radius: 50%; background: var(--card) center/30% no-repeat url(/icon.svg); box-shadow: 0 20px 50px #ff6a1326; }
 .times { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); padding: 0 8%; margin-top: -4px; flex: none; font-variant-numeric: tabular-nums; }
 .player h2 { font-size: clamp(22px, 6.5vw, 30px); line-height: 1.15; font-weight: 800; text-align: center; margin-top: 16px; overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex: none; }
+  display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; flex: none; }
 .psub { font-size: 14px; color: var(--muted); margin-top: 6px; text-align: center; flex: none; }
 .ctl { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: auto; padding-top: 24px; flex: none; }
 .ctl button { width: 56px; height: 56px; border-radius: 50%; background: var(--card); position: relative; flex: none; }
@@ -273,7 +277,7 @@ dialog input[type=password]:focus, #namedlg input:focus { border-color: var(--ac
 .sheet { margin: auto auto 0; width: 100%; max-width: 640px; border-radius: 28px 28px 0 0; padding: 8px 16px calc(16px + var(--safe-b)); }
 .sheet::before { content: ""; display: block; width: 40px; height: 5px; border-radius: var(--pill); background: var(--track); margin: 4px auto 8px; }
 .sh-head { padding: 4px 8px 12px; }
-.sh-head b { display: block; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-head b { display: block; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
 .sh-head small { color: var(--muted); font-size: 13px; }
 .sh-btn { width: 100%; height: 56px; justify-content: flex-start; gap: 16px; padding: 0 12px; border-radius: var(--r-md); font-weight: 600; font-size: 15px; }
 .sh-btn:active { background: var(--card); transform: none; }
@@ -292,6 +296,49 @@ dialog input[type=password]:focus, #namedlg input:focus { border-color: var(--ac
 body:not(:has(#mini:not([hidden]))) .toast { bottom: calc(96px + var(--safe-b)); }
 @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
 
+/* Marquesina: solo se mueve si el texto no cabe. Espera, avanza, se para y vuelve (sin saltos). */
+.mq { display: block; overflow: hidden; white-space: nowrap; min-width: 0; }
+.mq > span { display: inline-block; white-space: nowrap; }
+.mq:not(.run) > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+.mq.run { -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+.mq.run > span { animation: mq var(--mq-t, 8s) ease-in-out 1.5s infinite; }
+@keyframes mq { 0%, 18% { transform: translateX(0); } 50%, 68% { transform: translateX(var(--mq-x, 0)); } 100% { transform: translateX(0); } }
+
+/* ---------- Animaciones (150–300 ms, una cosa a la vez) ---------- */
+:root { --ease: cubic-bezier(.2,.8,.2,1); }
+/* 2: el anillo avanza suave y al terminar se dibuja el ✓ */
+@property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
+.dl.busy { transition: --p .3s ease-out; }
+.dl.done.pop .i { stroke-dasharray: 26; animation: draw .3s var(--ease) both; }
+.dl.done.pop { animation: pop .26s var(--ease); }
+@keyframes draw { from { stroke-dashoffset: 26; } to { stroke-dashoffset: 0; } }
+/* 4: el contenido de la pestaña aparece con un fundido corto */
+.view.enter { animation: fadein .18s ease-out; }
+@keyframes fadein { from { opacity: 0; } }
+/* 5: favorito con un pequeño "pop" */
+#p-fav.pop { animation: pop .26s var(--ease); }
+@keyframes pop { 40% { transform: scale(1.22); } }
+/* 6: menús que suben desde abajo; diálogos que aparecen */
+.sheet[open] { animation: sheetup .24s var(--ease); }
+dialog:not(.sheet)[open] { animation: dlgin .2s var(--ease); }
+dialog[open]::backdrop { animation: fadein .2s ease-out; }
+@keyframes sheetup { from { transform: translateY(100%); } }
+@keyframes dlgin { from { opacity: 0; transform: scale(.96); } }
+/* 7: la canción recién descargada entra arriba con un brillo que se apaga */
+.tr.fresh { animation: rowin .25s var(--ease), glow 1.6s ease-out .25s; }
+@keyframes rowin { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes glow { from { background: var(--acc-soft); box-shadow: inset 0 0 0 1px var(--acc); } }
+/* 8: barritas "está sonando" solo en la canción actual y solo mientras suena */
+.tr .eq { display: none; gap: 3px; align-items: flex-end; height: 16px; width: 18px; flex: none; }
+.tr.on .eq { display: flex; }
+.tr .eq i { width: 4px; height: 35%; border-radius: 2px; background: var(--acc); }
+body.playing .tr.on .eq i { animation: eq 1.1s ease-in-out infinite alternate; }
+body.playing .tr.on .eq i:nth-child(2) { animation-delay: -.45s; }
+body.playing .tr.on .eq i:nth-child(3) { animation-delay: -.8s; }
+@keyframes eq { to { height: 100%; } }
+
 @media (prefers-reduced-motion: reduce) {
+  .mq, .mq > span { white-space: normal; }
+  .mq.run { -webkit-mask-image: none; mask-image: none; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }

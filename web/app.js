@@ -45,6 +45,48 @@ function cover(src, size = 48) {
   return img;
 }
 
+// Título para mostrar: sin el artista repetido al principio ni coletillas tipo "(Official Video)".
+// El título original se conserva (se ve completo en el menú ⋯).
+const NOISE = /\s*[([](?:official|oficial)?\s*(?:music\s*|hd\s*)?(?:video|vídeo|audio|lyrics?(?:\s*video)?|visuali[sz]er|videoclip|clip|hd|4k)[^)\]]*[)\]]/gi;
+const norm = (x) => (x || '').toLowerCase().replace(/vevo$|\s*-\s*topic$/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+function showTitle(title, artist) {
+  let t = (title || '').replace(NOISE, '').trim();
+  const m = t.match(/^(.+?)\s+[-–—|:]\s+(.+)$/);
+  const a = norm(artist), lead = norm(m?.[1]);
+  if (m && a && lead && (a.includes(lead) || lead.startsWith(a))) t = m[2].trim();
+  t = t.replace(/^["“'«]\s*(.+?)\s*["”'»]$/, '$1');
+  return t || title || 'Sin título';
+}
+
+// Marquesina: si el texto no cabe en una línea, se desliza despacio hasta el final, se para y vuelve.
+function marquee(node, text) {
+  node.classList.add('mq');
+  node.replaceChildren(el('span', { textContent: text }));
+  node.title = text;
+  requestAnimationFrame(() => fitMarquee(node));
+}
+function fitMarquee(node) {
+  const inner = node.firstElementChild;
+  if (!inner || !node.clientWidth) return;
+  const over = inner.scrollWidth - node.clientWidth;
+  node.classList.toggle('run', over > 4);
+  if (over > 4) {
+    node.style.setProperty('--mq-x', -(over + 12) + 'px');
+    node.style.setProperty('--mq-t', (6 + over / 25).toFixed(1) + 's');
+  }
+}
+addEventListener('resize', () => document.querySelectorAll('.mq').forEach(fitMarquee));
+
+// Movimiento: corto, suave al final y desactivado si el teléfono pide "reducir movimiento".
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const EASE = 'cubic-bezier(.2,.8,.2,1)';
+const anim = (node, frames, ms) => (calm.matches || !node?.animate ? null : node.animate(frames, { duration: ms, easing: EASE }));
+function replay(node, cls) {
+  node.classList.remove(cls);
+  void node.offsetWidth;
+  node.classList.add(cls);
+}
+
 // ---------- Aviso flotante ----------
 let toastTimer;
 function toast(text, action, ms = 4000) {
@@ -177,6 +219,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 
 // ---------- Biblioteca: canciones, álbumes, listas, favoritos ----------
 let library = [];
+let freshId = null; // recién descargada: entra con un brillo que se apaga solo
 let lists = [];
 const sizeOf = (t) => t.size || t.blob.size;
 const albumOf = (t) => (t.album || '').trim();
@@ -187,14 +230,15 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 function trackRow(t, i, ctx) {
   const sub = el('span', { className: 'a' });
   if (t.fav) sub.append(el('b', { className: 'fav', textContent: '♥ ' }));
-  sub.append((t.artist || '—') + (t.savedToDevice ? ' · en Descargas' : ''));
+  sub.append(t.artist || '—');
   const meta = el('button', { className: 'meta', ariaLabel: `Reproducir ${t.title}`, onclick: () => playId(t.id, { queue: ctx.ids }) },
     el('span', { className: 'n', textContent: pad(i + 1) }),
     cover(t.thumbnail),
-    el('span', { className: 'tx' }, el('span', { className: 't', textContent: t.title }), sub),
+    el('span', { className: 'tx' }, el('span', { className: 't', textContent: showTitle(t.title, t.artist) }), sub),
+    el('span', { className: 'eq', ariaHidden: 'true' }, el('i'), el('i'), el('i')),
     el('span', { className: 'd' }, fmt(t.duration), el('b', { textContent: mb(sizeOf(t)) })));
   const more = el('button', { className: 'more', ariaLabel: `Opciones de ${t.title}`, onclick: () => openSheet(t, ctx) }, icon('more'));
-  const li = el('li', { className: 'tr' + (t.id === current?.id ? ' on' : '') }, meta, more);
+  const li = el('li', { className: 'tr' + (t.id === current?.id ? ' on' : '') + (t.id === freshId ? ' fresh' : '') }, meta, more);
   li.dataset.id = t.id;
   return li;
 }
@@ -279,11 +323,16 @@ function renderHome() {
   renderHero();
   const recent = library.slice(0, 4);
   const ids = library.map((t) => t.id);
-  $('#home-recent').replaceChildren(...recent.map((t) => card(null, t.thumbnail, t.title, t.artist || '—', () => playId(t.id, { queue: ids }))));
+  $('#home-recent').replaceChildren(...recent.map((t) => card(null, t.thumbnail, showTitle(t.title, t.artist), t.artist || '—', () => playId(t.id, { queue: ids }))));
   const favs = library.filter((t) => t.fav).length;
   $('#home-lists').replaceChildren(
     el('a', { className: 'chip', href: '#/favoritos', textContent: `♥ FAVORITOS · ${favs}` }),
     ...lists.map((l) => el('a', { className: 'chip', href: '#/lista/' + l.id, textContent: `${l.name} · ${listTracks(l).length}` })));
+}
+function heroTitle(t) {
+  const n = el('span', { className: 't' });
+  marquee(n, showTitle(t.title, t.artist));
+  return n;
 }
 function renderHero() {
   const last = JSON.parse(localStorage.getItem('wm-last') || 'null');
@@ -295,7 +344,7 @@ function renderHero() {
     onclick: () => (current?.id === t.id ? togglePlay() : playId(t.id, { at: pos })) }, icon(playing ? 'pause' : 'play'));
   $('#hero').replaceChildren(
     el('span', { className: 'cv' }, cover(t.thumbnail, 72)),
-    el('span', { className: 'tx' }, el('span', { className: 't', textContent: t.title }),
+    el('span', { className: 'tx' }, heroTitle(t),
       el('span', { className: 'a', textContent: `${t.artist || '—'} · ${fmt(pos)} / ${fmt(t.duration)}` })),
     btn);
 }
@@ -342,16 +391,27 @@ function setLibTab(lt) {
   document.querySelectorAll('.lt').forEach((p) => { p.hidden = p.id !== 'lt-' + lt; });
 }
 document.querySelectorAll('.tabs button').forEach((b) => { b.onclick = () => location.replace('#/biblioteca/' + b.dataset.lt); });
+function movePill(a) {
+  const pill = $('#tab-pill');
+  pill.style.width = a.offsetWidth + 'px';
+  pill.style.transform = `translateX(${a.offsetLeft}px)`;
+}
+addEventListener('resize', () => { const a = $('.tabbar a.on'); if (a) movePill(a); });
 function go() {
   const r = route();
   const detail = r.view === 'album' || r.view === 'lista';
   const view = detail ? 'detalle' : (['inicio', 'buscar', 'biblioteca', 'favoritos'].includes(r.view) ? r.view : 'inicio');
-  document.querySelectorAll('.view').forEach((v) => { v.hidden = v.id !== 'v-' + view; });
+  document.querySelectorAll('.view').forEach((v) => {
+    const show = v.id === 'v-' + view;
+    if (show && v.hidden) replay(v, 'enter');
+    v.hidden = !show;
+  });
   const tab = detail ? 'biblioteca' : view;
   document.querySelectorAll('.tabbar a').forEach((a) => {
     const on = a.dataset.tab === tab;
     a.classList.toggle('on', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    if (on) movePill(a);
   });
   const h = $('#view-title');
   if (view === 'inicio') h.replaceChildren('WIDGET', el('span', { textContent: 'MUSIC' }));
@@ -373,6 +433,7 @@ async function toggleFav(id) {
   const t = await getTrack(id);
   if (!t) return;
   t.fav = !t.fav;
+  if (t.fav) replay($('#p-fav'), 'pop');
   await putTrack(t);
   if (current?.id === id) current.fav = t.fav;
   syncFav();
@@ -506,7 +567,11 @@ $('#sh-del').onclick = async () => {
   if (current?.id === t.id) { audio.pause(); current = null; updateNowPlaying(); localStorage.removeItem('wm-last'); }
   await delTrack(t.id);
   await renderLibrary();
-  toast(`BORRADA: ${t.title}`, { label: 'DESHACER', run: async () => { await putTrack(t); renderLibrary(); } }, 6000);
+  // Una web no puede borrar archivos de Descargas: se avisa de que la copia sigue allí y cómo se llama.
+  const msg = t.savedToDevice
+    ? `Borrada de la app. La copia «${fileName(t)}» sigue en Descargas: bórrala desde la app Archivos.`
+    : `BORRADA: ${showTitle(t.title, t.artist)}`;
+  toast(msg, { label: 'DESHACER', run: async () => { await putTrack(t); renderLibrary(); } }, t.savedToDevice ? 9000 : 6000);
 };
 $('#player-more').onclick = () => { if (current) openSheet(library.find((t) => t.id === current.id) || current, { kind: 'all', ids: queueIds() }); };
 
@@ -613,7 +678,7 @@ function resultItem(r, i) {
     el('span', { className: 'meta' },
       el('span', { className: 'n', textContent: pad(i + 1) }),
       cover(r.thumbnail),
-      el('span', { className: 'tx' }, el('span', { className: 't', textContent: r.title }), el('span', { className: 'a' }))),
+      el('span', { className: 'tx' }, el('span', { className: 't', textContent: showTitle(r.title, r.artist), title: r.title }), el('span', { className: 'a' }))),
     el('button', { className: 'dl', onclick: () => onDownloadTap(r) }),
     el('div', { className: 'bar', hidden: true }, el('i')));
   paintRow(li);
@@ -668,7 +733,8 @@ function paintRow(li) {
     return;
   }
   if (li._saved) {
-    btn.className = 'dl done';
+    btn.className = 'dl done' + (li._justDone ? ' pop' : '');
+    li._justDone = false;
     btn.append(icon('check'));
     btn.ariaLabel = 'Ya está en tu biblioteca. Toca para reproducir';
     sub.replaceChildren('EN TU BIBLIOTECA · ', el('b', { textContent: mb(li._saved.size || li._saved.blob.size) }));
@@ -771,10 +837,12 @@ async function downloadTrack(r) {
     };
     await putTrack(track);
     active.delete(r.url);
+    freshId = track.id;
+    setTimeout(() => { if (freshId === track.id) freshId = null; }, 2500);
     if (autosave()) await saveToDevice(track);
     else await renderLibrary();
     const li = rowFor(r.url);
-    if (li) li._saved = track;
+    if (li) { li._saved = track; li._justDone = true; }
     repaint(r.url);
     toast(`✓ ${track.title.slice(0, 40)} · ${mb(blob.size)}${autosave() ? ' · TAMBIÉN EN DESCARGAS' : ''}`, { label: 'ESCUCHAR', run: () => playId(track.id) });
   } catch (err) {
@@ -843,9 +911,15 @@ function updateNowPlaying() {
   if (!t) { $('#player').hidden = true; return; }
   const img = $('#player-cover');
   for (const im of [img, $('#mini-cover')]) {
-    if (t.thumbnail) { im.src = light(t.thumbnail); im.onerror = () => im.removeAttribute('src'); } else im.removeAttribute('src');
+    const src = t.thumbnail ? light(t.thumbnail) : '';
+    if (im.getAttribute('src') === src) continue;
+    im.onload = () => anim(im, [{ opacity: 0 }, { opacity: 1 }], 250);
+    im.onerror = () => im.removeAttribute('src');
+    if (src) im.src = src; else im.removeAttribute('src');
   }
-  $('#mini-title').textContent = $('#player-title').textContent = t.title;
+  const shown = showTitle(t.title, t.artist);
+  $('#player-title').textContent = shown;
+  marquee($('#mini-title'), shown);
   const size = t.size || t.blob.size;
   const kbps = t.duration ? Math.round((size * 8) / t.duration / 1000) : 0;
   $('#player-sub').textContent = `${t.artist || 'Desconocido'} · m4a${kbps ? ` · ${kbps} kbps` : ''} · ${mb(size)}`;
@@ -856,7 +930,7 @@ function updateNowPlaying() {
 
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: t.title,
+      title: showTitle(t.title, t.artist),
       artist: t.artist || '',
       album: t.album || 'Widget Music',
       artwork: t.thumbnail ? [{ src: light(t.thumbnail), sizes: '500x500' }] : [{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' }],
@@ -963,8 +1037,28 @@ function renderModes() {
 
 $('#mini-play').onclick = togglePlay;
 $('#mini-next').onclick = () => next();
-$('#mini-open').onclick = () => { $('#player').hidden = false; $('#player-close').focus(); };
-$('#player-close').onclick = () => { $('#player').hidden = true; $('#mini-open').focus(); };
+function flipFrames(from, to) {
+  const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+  if (!a.width || !b.width) return null;
+  const dx = a.left + a.width / 2 - (b.left + b.width / 2), dy = a.top + a.height / 2 - (b.top + b.height / 2);
+  return [{ transform: `translate(${dx}px, ${dy}px) scale(${a.width / b.width})` }, { transform: 'none' }];
+}
+$('#mini-open').onclick = () => {
+  const p = $('#player');
+  p.hidden = false;
+  anim(p, [{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], 280);
+  const f = flipFrames($('#mini-cover'), $('#player-cover'));
+  if (f) anim($('#player-cover'), f, 280);
+  $('#player-close').focus();
+};
+$('#player-close').onclick = () => {
+  const p = $('#player');
+  const f = flipFrames($('#mini-cover'), $('#player-cover'));
+  const a = anim(p, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(24px)' }], 220);
+  if (f) anim($('#player-cover'), [...f].reverse(), 220);
+  const done = () => { p.hidden = true; $('#mini-open').focus(); };
+  if (a) a.onfinish = done; else done();
+};
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#player').hidden && !$('#sheet').open) $('#player-close').click(); });
 $('#play').onclick = togglePlay;
 $('#next').onclick = () => next();
@@ -1096,6 +1190,7 @@ audio.addEventListener('timeupdate', () => {
 });
 const syncPlayIcon = () => {
   const name = audio.paused ? 'play' : 'pause';
+  document.body.classList.toggle('playing', !audio.paused);
   setIcon($('#play'), name);
   setIcon($('#mini-play'), name);
   $('#play').ariaLabel = $('#mini-play').ariaLabel = audio.paused ? 'Reproducir' : 'Pausar';
