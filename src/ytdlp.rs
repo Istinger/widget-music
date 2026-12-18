@@ -35,6 +35,7 @@ pub struct Download {
     pub path: PathBuf,
     pub title: String,
     pub artist: Option<String>,
+    pub album: Option<String>,
     pub size: u64,
 }
 
@@ -166,6 +167,7 @@ struct Meta {
     title: Option<String>,
     artist: Option<String>,
     uploader: Option<String>,
+    album: Option<String>,
 }
 
 /// Parsea `WMP <descargado> <total> <estimado>` (los valores pueden ser "NA").
@@ -224,7 +226,7 @@ pub async fn download(
         "--progress-template",
         "postprocess:WMPP %(progress.status)s",
         "--print",
-        "after_move:%(.{title,artist,uploader})j",
+        "after_move:%(.{title,artist,uploader,album})j",
         "--",
         &url,
     ]);
@@ -284,17 +286,19 @@ pub async fn download(
         .map_err(|e| Error::Failed(e.to_string()))?
         .len();
 
-    let (title, artist) = match meta {
+    let (title, artist, album) = match meta {
         Some(m) => (
             m.title.unwrap_or_else(|| "Sin título".into()),
             m.artist.or(m.uploader),
+            m.album.filter(|a| !a.trim().is_empty()),
         ),
-        None => ("Sin título".into(), None),
+        None => ("Sin título".into(), None, None),
     };
     Ok(Download {
         path,
         title,
         artist,
+        album,
         size,
     })
 }

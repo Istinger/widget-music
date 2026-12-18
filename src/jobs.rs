@@ -29,6 +29,7 @@ pub struct Status {
     pub percent: f32,
     pub title: Option<String>,
     pub artist: Option<String>,
+    pub album: Option<String>,
     pub size: Option<u64>,
     pub error: Option<String>,
 }
@@ -83,6 +84,7 @@ impl Jobs {
                         percent: 0.0,
                         title: None,
                         artist: None,
+                        album: None,
                         size: None,
                         error: None,
                     },
@@ -128,6 +130,7 @@ impl Jobs {
                         j.status.percent = 100.0;
                         j.status.title = Some(d.title);
                         j.status.artist = d.artist;
+                        j.status.album = d.album;
                         j.status.size = Some(d.size);
                         j.file = Some(d.path);
                         j._dir = Some(dir);

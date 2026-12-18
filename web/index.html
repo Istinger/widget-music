@@ -29,55 +29,128 @@
       <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2"/></symbol>
       <symbol id="i-more" viewBox="0 0 24 24"><rect x="4" y="10.5" width="3" height="3" fill="currentColor"/><rect x="10.5" y="10.5" width="3" height="3" fill="currentColor"/><rect x="17" y="10.5" width="3" height="3" fill="currentColor"/></symbol>
       <symbol id="i-retry" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+      <symbol id="i-lib" viewBox="0 0 24 24"><path d="M4 3v18M9 3v18M14 3l6 17.5" fill="none" stroke="currentColor" stroke-width="2.4"/></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20l-8-8a4.6 4.6 0 0 1 8-4.5A4.6 4.6 0 0 1 20 12z" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+      <symbol id="i-heart-f" viewBox="0 0 24 24"><path d="M12 20l-8-8a4.6 4.6 0 0 1 8-4.5A4.6 4.6 0 0 1 20 12z" fill="currentColor" stroke="currentColor" stroke-width="2.2"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 6h12M3 12h12M3 18h8M18 14v7M18 14l3-1" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/><circle cx="16.5" cy="20" r="1.8" fill="currentColor"/></symbol>
+      <symbol id="i-album" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="2.4"/></symbol>
+      <symbol id="i-vol" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2.2"/></symbol>
+      <symbol id="i-vol-off" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor"/><path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2.2"/></symbol>
     </defs>
   </svg>
 
+  <a class="skip" href="#main">Saltar al contenido</a>
   <header class="wrap top">
     <div class="hdr">
-      <h1>WIDGET/<span>MUSIC</span></h1>
+      <button id="back" class="ibtn" aria-label="Volver" hidden><svg class="i l"><use href="#i-back"/></svg></button>
+      <h1 id="view-title">WIDGET/<span>MUSIC</span></h1>
       <button id="settings-btn" class="ibtn" aria-label="Ajustes"><svg class="i"><use href="#i-settings"/></svg></button>
-    </div>
-    <div class="stats" aria-label="Resumen de la biblioteca">
-      <div><b id="st-count">00</b>PISTAS</div>
-      <div><b id="st-size">0 MB</b>EN EL TELÉFONO</div>
-      <div><b id="st-net">ON</b>CONEXIÓN</div>
     </div>
     <p id="offline" class="banner" role="status" hidden>SIN CONEXIÓN CON TU SERVIDOR · tu biblioteca funciona igual. Para descargar, enciende el PC y conecta Tailscale.</p>
   </header>
 
-  <main class="wrap" id="main">
-    <form id="search-form" class="search" role="search">
-      <label for="q" class="lbl"><span>// BUSCAR CANCIÓN, ARTISTA O ENLACE</span></label>
-      <div class="srch">
-        <span class="prompt" aria-hidden="true">&gt;</span>
-        <input id="q" type="search" placeholder="ej. lofi, daft punk, https://…" autocomplete="off" enterkeyhint="search" required>
-        <button type="button" class="clr" id="q-clear" aria-label="Borrar texto" hidden><svg class="i"><use href="#i-x"/></svg></button>
-        <button type="submit" class="go" aria-label="Buscar"><svg class="i"><use href="#i-search"/></svg></button>
+  <main class="wrap" id="main" tabindex="-1">
+    <!-- ===== INICIO ===== -->
+    <section id="v-inicio" class="view" aria-label="Inicio">
+      <div class="stats" aria-label="Resumen de la biblioteca">
+        <div><b id="st-count">00</b>PISTAS</div>
+        <div><b id="st-size">0 MB</b>EN EL TELÉFONO</div>
+        <div><b id="st-net">ON</b>CONEXIÓN</div>
       </div>
-      <div class="seg" role="group" aria-label="Fuente">
-        <button type="button" data-src="yt" aria-pressed="true">YOUTUBE</button>
-        <button type="button" data-src="sc" aria-pressed="false">SOUNDCLOUD</button>
-      </div>
-    </form>
-
-    <section id="recent-sec" hidden>
-      <div class="lbl"><span>// RECIENTES</span><button id="recent-clear" class="lnk">BORRAR</button></div>
-      <div id="recent" class="chips"></div>
-    </section>
-
-    <section id="results-sec" hidden aria-labelledby="search-status">
-      <div class="lbl"><span id="search-status" role="status" aria-live="polite">// RESULTADOS</span><button id="clear" class="lnk">CERRAR <svg class="i s"><use href="#i-x"/></svg></button></div>
-      <ul id="results" class="list"></ul>
-    </section>
-
-    <section aria-labelledby="lib-h">
-      <div class="lbl"><h2 id="lib-h">// BIBLIOTECA</h2><span id="lib-hint">EN ESTE TELÉFONO · SIN CONEXIÓN</span></div>
-      <ul id="library" class="list"></ul>
-      <div id="library-empty" class="empty" hidden>
+      <div id="home-empty" class="empty">
         <b>AÚN NO HAY CANCIONES_</b>
-        <p>Busca arriba y pulsa <svg class="i s"><use href="#i-download"/></svg> para guardarlas en este teléfono. Después suenan sin conexión.</p>
-        <button id="empty-cta" class="ghost">BUSCAR MÚSICA</button>
+        <p>Busca una canción y pulsa <svg class="i s"><use href="#i-download"/></svg> para guardarla en este teléfono. Después suena sin conexión.</p>
+        <a href="#/buscar" class="ghost btn">BUSCAR MÚSICA</a>
       </div>
+      <div id="home-content" hidden>
+        <div class="lbl"><h2>// CONTINUAR</h2></div>
+        <div id="hero" class="hero"></div>
+        <div class="lbl"><h2>// AÑADIDAS HACE POCO</h2><a href="#/biblioteca/canciones" class="lnk">VER TODO</a></div>
+        <div id="home-recent" class="cards"></div>
+        <div class="lbl"><h2>// TUS LISTAS</h2><button id="home-newlist" class="lnk"><svg class="i s"><use href="#i-plus"/></svg>NUEVA</button></div>
+        <div id="home-lists" class="chips"></div>
+      </div>
+    </section>
+
+    <!-- ===== BUSCAR ===== -->
+    <section id="v-buscar" class="view" aria-label="Buscar" hidden>
+      <form id="search-form" class="search" role="search">
+        <label for="q" class="lbl"><span>// CANCIÓN, ARTISTA O ENLACE</span></label>
+        <div class="srch">
+          <span class="prompt" aria-hidden="true">&gt;</span>
+          <input id="q" type="search" placeholder="ej. lofi, daft punk, https://…" autocomplete="off" enterkeyhint="search" required>
+          <button type="button" class="clr" id="q-clear" aria-label="Borrar texto" hidden><svg class="i"><use href="#i-x"/></svg></button>
+          <button type="submit" class="go" aria-label="Buscar"><svg class="i"><use href="#i-search"/></svg></button>
+        </div>
+        <div class="seg" role="group" aria-label="Fuente">
+          <button type="button" data-src="yt" aria-pressed="true">YOUTUBE</button>
+          <button type="button" data-src="sc" aria-pressed="false">SOUNDCLOUD</button>
+        </div>
+      </form>
+      <section id="recent-sec" hidden>
+        <div class="lbl"><span>// RECIENTES</span><button id="recent-clear" class="lnk">BORRAR</button></div>
+        <div id="recent" class="chips"></div>
+      </section>
+      <section id="results-sec" hidden aria-labelledby="search-status">
+        <div class="lbl"><span id="search-status" role="status" aria-live="polite">// RESULTADOS</span><button id="clear" class="lnk">CERRAR <svg class="i s"><use href="#i-x"/></svg></button></div>
+        <ul id="results" class="list"></ul>
+      </section>
+    </section>
+
+    <!-- ===== BIBLIOTECA ===== -->
+    <section id="v-biblioteca" class="view" aria-label="Biblioteca" hidden>
+      <div class="tabs" role="group" aria-label="Ver biblioteca por">
+        <button type="button" data-lt="canciones" aria-pressed="true">CANCIONES</button>
+        <button type="button" data-lt="albumes" aria-pressed="false">ÁLBUMES</button>
+        <button type="button" data-lt="listas" aria-pressed="false">LISTAS</button>
+      </div>
+      <div id="lt-canciones" class="lt">
+        <div class="lbl"><span id="songs-count">// 0 CANCIONES</span><span id="lib-hint">EN ESTE TELÉFONO</span></div>
+        <ul id="library" class="list"></ul>
+        <div id="library-empty" class="empty" hidden>
+          <b>AÚN NO HAY CANCIONES_</b>
+          <p>Lo que descargues aparece aquí y suena sin conexión.</p>
+          <a href="#/buscar" id="empty-cta" class="ghost btn">BUSCAR MÚSICA</a>
+        </div>
+      </div>
+      <div id="lt-albumes" class="lt" hidden>
+        <div class="lbl"><span id="albums-count">// 0 ÁLBUMES</span></div>
+        <div id="albums" class="cards"></div>
+        <div id="albums-empty" class="empty" hidden><b>SIN ÁLBUMES_</b><p>Las canciones se agrupan por álbum al descargarlas. Las que no traen álbum van a «Sin álbum».</p></div>
+      </div>
+      <div id="lt-listas" class="lt" hidden>
+        <button id="newlist" class="newrow"><svg class="i"><use href="#i-plus"/></svg>NUEVA LISTA</button>
+        <ul id="lists" class="list"></ul>
+        <div id="lists-empty" class="empty" hidden><b>AÚN NO HAY LISTAS_</b><p>Crea una lista y añade canciones desde el menú <svg class="i s"><use href="#i-more"/></svg> de cada una.</p></div>
+      </div>
+    </section>
+
+    <!-- ===== FAVORITOS ===== -->
+    <section id="v-favoritos" class="view" aria-label="Favoritos" hidden>
+      <div class="lbl"><span id="favs-count">// 0 CANCIONES</span><button id="favs-play" class="lnk"><svg class="i s"><use href="#i-play"/></svg>REPRODUCIR TODO</button></div>
+      <ul id="favs" class="list"></ul>
+      <div id="favs-empty" class="empty" hidden>
+        <b>AÚN NO HAY FAVORITOS_</b>
+        <p>Toca <svg class="i s"><use href="#i-heart"/></svg> en el reproductor o en el menú <svg class="i s"><use href="#i-more"/></svg> de una canción para guardarla aquí.</p>
+      </div>
+    </section>
+
+    <!-- ===== DETALLE (álbum o lista) ===== -->
+    <section id="v-detalle" class="view" aria-labelledby="d-title" hidden>
+      <div class="dhead">
+        <span id="d-kind" class="dk">ÁLBUM</span>
+        <h2 id="d-title"></h2>
+        <p id="d-sub"></p>
+        <div class="dact">
+          <button id="d-play" class="acc"><svg class="i"><use href="#i-play"/></svg>REPRODUCIR</button>
+          <button id="d-more" class="ibtn bd" aria-label="Opciones de la lista" hidden><svg class="i"><use href="#i-more"/></svg></button>
+        </div>
+      </div>
+      <ul id="detail" class="list"></ul>
+      <div id="d-empty" class="empty" hidden><b>LISTA VACÍA_</b><p>Añade canciones desde el menú <svg class="i s"><use href="#i-more"/></svg> de cada una, en Biblioteca o Favoritos.</p></div>
     </section>
   </main>
 
@@ -97,10 +170,18 @@
     <button id="mini-next" aria-label="Siguiente"><svg class="i"><use href="#i-next"/></svg></button>
   </div>
 
+  <nav class="tabbar" aria-label="Secciones">
+    <a href="#/inicio" data-tab="inicio"><svg class="i"><use href="#i-home"/></svg>INICIO</a>
+    <a href="#/buscar" data-tab="buscar"><svg class="i"><use href="#i-search"/></svg>BUSCAR<span id="dl-badge" class="badge" hidden></span></a>
+    <a href="#/biblioteca" data-tab="biblioteca"><svg class="i"><use href="#i-lib"/></svg>BIBLIOTECA</a>
+    <a href="#/favoritos" data-tab="favoritos"><svg class="i"><use href="#i-heart"/></svg>FAVORITOS</a>
+  </nav>
+
   <div id="player" class="player" role="dialog" aria-modal="true" aria-label="Reproductor" hidden>
     <div class="ptop">
       <button id="player-close" class="ibtn" aria-label="Cerrar reproductor"><svg class="i l"><use href="#i-down"/></svg></button>
       <span id="p-pos">REPRODUCIENDO</span>
+      <button id="p-fav" class="ibtn" aria-label="Añadir a favoritos" aria-pressed="false"><svg class="i"><use href="#i-heart"/></svg></button>
       <button id="player-more" class="ibtn" aria-label="Más opciones"><svg class="i"><use href="#i-more"/></svg></button>
     </div>
     <img id="player-cover" class="cover" alt="" width="520" height="520">
@@ -115,14 +196,50 @@
       <button id="next" aria-label="Siguiente"><svg class="i"><use href="#i-next"/></svg></button>
       <button id="repeat" class="tog" aria-label="Repetir: no"><svg class="i"><use href="#i-repeat"/></svg><em>1</em></button>
     </div>
+    <div id="vol-row" class="vol">
+      <button id="mute" class="ibtn" aria-label="Silenciar" aria-pressed="false"><svg class="i"><use href="#i-vol"/></svg></button>
+      <div id="vol" class="seek" role="slider" tabindex="0" aria-label="Volumen" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+        <div class="track"><i id="vol-fill"></i><b></b></div>
+      </div>
+      <span id="vol-pct" class="mt">100%</span>
+    </div>
   </div>
 
   <dialog id="sheet" class="sheet" aria-labelledby="sheet-title">
     <div class="sh-head"><b id="sheet-title"></b><small id="sheet-sub"></small></div>
     <button id="sh-play" class="sh-btn"><svg class="i"><use href="#i-play"/></svg>REPRODUCIR</button>
+    <button id="sh-fav" class="sh-btn"><svg class="i"><use href="#i-heart"/></svg><span id="sh-fav-label">AÑADIR A FAVORITOS</span></button>
+    <button id="sh-list" class="sh-btn"><svg class="i"><use href="#i-list"/></svg>AÑADIR A UNA LISTA…</button>
+    <button id="sh-unlist" class="sh-btn" hidden><svg class="i"><use href="#i-x"/></svg>QUITAR DE ESTA LISTA</button>
     <button id="sh-save" class="sh-btn"><svg class="i"><use href="#i-phone"/></svg><span id="sh-save-label">GUARDAR EN DESCARGAS</span></button>
     <button id="sh-del" class="sh-btn danger"><svg class="i"><use href="#i-x"/></svg>BORRAR DE LA APP</button>
     <button id="sh-cancel" class="sh-btn muted">CANCELAR</button>
+  </dialog>
+
+  <dialog id="pick" class="sheet" aria-labelledby="pick-h">
+    <div class="sh-head"><b id="pick-h">AÑADIR A UNA LISTA</b><small id="pick-sub"></small></div>
+    <div id="pick-lists"></div>
+    <button id="pick-new" class="sh-btn"><svg class="i"><use href="#i-plus"/></svg>NUEVA LISTA</button>
+    <button id="pick-done" class="sh-btn muted">LISTO</button>
+  </dialog>
+
+  <dialog id="lsheet" class="sheet" aria-labelledby="lsheet-title">
+    <div class="sh-head"><b id="lsheet-title"></b><small id="lsheet-sub"></small></div>
+    <button id="ls-rename" class="sh-btn"><svg class="i"><use href="#i-list"/></svg>CAMBIAR NOMBRE</button>
+    <button id="ls-del" class="sh-btn danger"><svg class="i"><use href="#i-x"/></svg>BORRAR LISTA</button>
+    <button id="ls-cancel" class="sh-btn muted">CANCELAR</button>
+  </dialog>
+
+  <dialog id="namedlg" aria-labelledby="name-h">
+    <form method="dialog" id="name-form">
+      <h2 id="name-h" class="dh">// NUEVA LISTA</h2>
+      <label for="list-name" class="flabel">NOMBRE DE LA LISTA</label>
+      <input id="list-name" type="text" maxlength="40" autocomplete="off" required>
+      <div class="row2">
+        <button type="button" id="name-cancel" class="ghost">CANCELAR</button>
+        <button type="submit" class="acc">GUARDAR</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="settings" aria-labelledby="settings-h">
