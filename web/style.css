@@ -369,3 +369,18 @@ body.playing .tr.on .eq i:nth-child(3) { animation-delay: -.8s; }
   .mq.run { -webkit-mask-image: none; mask-image: none; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Hoja de descargas (botón VER de la cápsula) */
+.dl-list { list-style: none; padding: 0; margin: 4px 0 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.dl-list li { display: flex; align-items: center; gap: 12px; padding: 8px 4px 8px 8px; border-radius: var(--r-md); }
+.dl-list img, .dl-list .ph { width: 44px; height: 44px; border-radius: var(--r-sm); object-fit: cover; background: var(--card); flex: none; }
+.dl-list .tx { flex: 1; min-width: 0; }
+.dl-list b { display: block; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-list small { display: block; font-size: 12px; color: var(--muted); margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
+.dl-list small.err { color: var(--acc); }
+.dlbar { height: 4px; border-radius: 4px; background: var(--track); overflow: hidden; }
+.dlbar i { display: block; height: 100%; width: calc(var(--w, 0) * 1%); background: var(--acc); border-radius: 4px; transition: width .3s ease-out; }
+.dlbar.indet i { width: 30%; animation: indet 1.2s ease-in-out infinite; }
+@keyframes indet { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.dl-list .ibtn { width: 44px; height: 44px; border-radius: 50%; color: var(--muted); flex: none; }
+.dl-empty { color: var(--muted); font-size: 14px; text-align: center; padding: 16px 0; }

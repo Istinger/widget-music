@@ -215,6 +215,29 @@ function fileName(t) {
   const base = [t.artist, t.title].filter(Boolean).join(' - ') || 'cancion';
   return base.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 120) + '.m4a';
 }
+// Chrome pregunta "¿descargar varios archivos?" si una página guarda más de uno sin que el usuario toque nada.
+// Por eso solo se guarda sola una canción por toque; las demás esperan un toque en GUARDAR.
+let gestureFree = true;
+addEventListener('pointerdown', () => { gestureFree = true; }, true);
+const pendingSaves = [];
+async function autoSave(track) {
+  if (gestureFree) { await saveToDevice(track); return true; }
+  pendingSaves.push(track);
+  await renderLibrary();
+  return false;
+}
+function toastPending() {
+  const n = pendingSaves.length;
+  if (!n) return;
+  const t = pendingSaves[0];
+  const text = n > 1 ? `${n} canciones listas para guardar en Descargas` : `${showTitle(t.title, t.artist)} · lista para guardar en Descargas`;
+  toast(text, { label: n > 1 ? `GUARDAR (${n})` : 'GUARDAR', run: async () => {
+    await saveToDevice(pendingSaves.shift());
+    if (pendingSaves.length) setTimeout(toastPending, 400);
+    else toast('Guardadas en Descargas', null, 2000, true);
+  } }, 15000, true);
+}
+
 async function saveToDevice(t) {
   const url = URL.createObjectURL(t.blob);
   const a = el('a', { href: url, download: fileName(t) });
@@ -222,6 +245,7 @@ async function saveToDevice(t) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+  gestureFree = false;
   t.savedToDevice = Date.now();
   await putTrack(t);
   await renderLibrary();
@@ -723,6 +747,16 @@ function resultItem(r, i) {
   return li;
 }
 
+function phaseText(d) {
+  return {
+    queued: 'En cola…',
+    preparing: 'Preparando…',
+    downloading: d.total ? `Descargando ${mb(d.done)} / ${mb(d.total)}` : `Descargando ${mb(d.done)}`,
+    converting: 'Convirtiendo a m4a…',
+    transfer: `Guardando en el teléfono · ${mb(d.size)}`,
+  }[d.phase] || '';
+}
+
 function paintRow(li) {
   const r = li._r;
   const d = active.get(r.url);
@@ -750,14 +784,7 @@ function paintRow(li) {
     btn.style.setProperty('--p', pct);
     btn.textContent = d.phase === 'queued' || d.phase === 'preparing' ? '…' : pct + '%';
     btn.ariaLabel = `Descargando ${pct}%. Toca para cancelar`;
-    const labels = {
-      queued: 'EN COLA…',
-      preparing: 'PREPARANDO…',
-      downloading: d.total ? `DESCARGANDO ${mb(d.done)} / ${mb(d.total)}` : `DESCARGANDO ${mb(d.done)}`,
-      converting: 'CONVIRTIENDO A M4A…',
-      transfer: `GUARDANDO EN EL TELÉFONO · ${mb(d.size)}`,
-    };
-    sub.textContent = labels[d.phase] || '';
+    sub.textContent = phaseText(d).toUpperCase();
     if (d.phase === 'queued' || d.phase === 'preparing' || d.phase === 'converting') bar.classList.add('indet');
     return;
   }
@@ -796,6 +823,7 @@ function repaint(url) {
   $('#dl-badge').hidden = !n;
   $('#dl-badge').textContent = n || '';
   paintPill();
+  if ($('#dlsheet').open) paintDlSheet();
 }
 
 // ---------- Cápsula de descargas ----------
@@ -822,8 +850,73 @@ function paintPill() {
   pill.ariaLabel = `Descargas: ${running} en curso, ${waiting} en cola, ${pct}%. Toca para verlas`;
   if (pill.hidden) pill.hidden = false;
 }
-$('#dlpill').onclick = () => { location.hash = '#/buscar'; };
+$('#dlpill').onclick = () => { paintDlSheet(); $('#dlsheet').showModal(); };
+$('#dls-close').onclick = () => $('#dlsheet').close();
+$('#dlsheet').addEventListener('click', (e) => { if (e.target === $('#dlsheet')) $('#dlsheet').close(); });
+
+function paintDlSheet() {
+  const sheet = $('#dlsheet');
+  const items = [...active.entries()];
+  const running = items.filter(([, d]) => d.phase !== 'error').length;
+  $('#dls-sub').textContent = running ? `${running} en curso` : 'Nada descargándose';
+  const ul = $('#dl-list');
+  // Se reutilizan las filas para que las barras no salten al repintar.
+  const rows = new Map([...ul.children].map((li) => [li.dataset.url, li]));
+  const keep = new Set();
+  for (const [url, d] of items) {
+    keep.add(url);
+    let li = rows.get(url);
+    if (!li) {
+      const img = d.r.thumbnail ? el('img', { src: light(d.r.thumbnail), alt: '' }) : el('span', { className: 'ph' });
+      const bar = el('div', { className: 'dlbar' });
+      bar.append(el('i'));
+      const btn = el('button', { className: 'ibtn' });
+      li = el('li');
+      li.dataset.url = url;
+      li.append(img, el('div', { className: 'tx' }), btn);
+      li.querySelector('.tx').append(el('b', { textContent: showTitle(d.r.title, d.r.artist) }), el('small'), bar);
+      ul.append(li);
+    }
+    const small = li.querySelector('small');
+    const bar = li.querySelector('.dlbar');
+    const btn = li.querySelector('.ibtn');
+    btn.replaceChildren();
+    if (d.phase === 'error') {
+      small.textContent = 'Error: ' + d.error;
+      small.className = 'err';
+      bar.hidden = true;
+      btn.append(icon('retry'));
+      btn.ariaLabel = 'Reintentar';
+      btn.onclick = () => downloadTrack(d.r);
+    } else {
+      const pct = Math.floor(d.pct);
+      small.textContent = `${phaseText(d)}${d.phase === 'queued' || d.phase === 'preparing' ? '' : ' · ' + pct + '%'}`;
+      small.className = '';
+      bar.hidden = false;
+      bar.classList.toggle('indet', ['queued', 'preparing', 'converting'].includes(d.phase));
+      bar.querySelector('i').style.setProperty('--w', pct);
+      btn.append(icon('x'));
+      btn.ariaLabel = 'Cancelar descarga';
+      btn.onclick = () => cancelDownload(url);
+    }
+  }
+  for (const [url, li] of rows) if (!keep.has(url)) li.remove();
+  if (!items.length) {
+    ul.replaceChildren(el('li', { className: 'dl-empty', textContent: 'Todas las descargas terminaron.' }));
+    setTimeout(() => { if (sheet.open && !active.size) sheet.close(); }, 1200);
+  } else ul.querySelector('.dl-empty')?.remove();
+}
 swipeAway($('#dlpill'), () => { pillDismissed = true; }, { up: true });
+
+function cancelDownload(url) {
+  const d = active.get(url);
+  if (!d) return;
+  d.ctrl.abort();
+  if (d.jobId) api(`/jobs/${d.jobId}`, { method: 'DELETE' }).catch(() => {});
+  active.delete(url);
+  repaint(url);
+  toast('Descarga cancelada');
+}
 
 function onDownloadTap(r) {
   const d = active.get(r.url);
@@ -833,21 +926,14 @@ function onDownloadTap(r) {
     return downloadTrack(r);
   }
   // Cancelar pide confirmación (dos toques) para evitar toques accidentales.
-  if (d.confirmUntil > Date.now()) {
-    d.ctrl.abort();
-    if (d.jobId) api(`/jobs/${d.jobId}`, { method: 'DELETE' }).catch(() => {});
-    active.delete(r.url);
-    repaint(r.url);
-    toast('Descarga cancelada');
-    return;
-  }
+  if (d.confirmUntil > Date.now()) return cancelDownload(r.url);
   d.confirmUntil = Date.now() + 3000;
   repaint(r.url);
   setTimeout(() => repaint(r.url), 3100);
 }
 
 async function downloadTrack(r) {
-  const d = { phase: 'queued', pct: 0, done: 0, total: 0, size: 0, ctrl: new AbortController(), confirmUntil: 0 };
+  const d = { r, phase: 'queued', pct: 0, done: 0, total: 0, size: 0, ctrl: new AbortController(), confirmUntil: 0 };
   active.set(r.url, d);
   repaint(r.url);
   const update = (patch) => { Object.assign(d, patch); repaint(r.url); };
@@ -905,13 +991,14 @@ async function downloadTrack(r) {
     active.delete(r.url);
     freshId = track.id;
     setTimeout(() => { if (freshId === track.id) freshId = null; }, 2500);
-    if (autosave()) await saveToDevice(track);
-    else await renderLibrary();
+    const saved = autosave() ? await autoSave(track) : (await renderLibrary(), false);
     const li = rowFor(r.url);
     if (li) { li._saved = track; li._justDone = true; }
     repaint(r.url);
     const shortT = showTitle(track.title, track.artist);
-    toast(`${shortT.length > 38 ? shortT.slice(0, 36).trim() + '…' : shortT} · ${mb(blob.size)}${autosave() ? ' · también en Descargas' : ''}`, { label: 'ESCUCHAR', run: () => playId(track.id) }, 5000, true);
+    const name = shortT.length > 38 ? shortT.slice(0, 36).trim() + '…' : shortT;
+    if (pendingSaves.length) toastPending();
+    else toast(`${name} · ${mb(blob.size)}${saved ? ' · también en Descargas' : ''}`, { label: 'ESCUCHAR', run: () => playId(track.id) }, 5000, true);
   } catch (err) {
     if (err.name === 'AbortError') return;
     if (d.jobId) api(`/jobs/${d.jobId}`, { method: 'DELETE' }).catch(() => {});
