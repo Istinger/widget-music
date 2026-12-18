@@ -153,7 +153,8 @@ pub async fn search(query: &str, source: &str) -> Result<Vec<SearchResult>, Erro
                     .into_iter()
                     .last()
                     .map(|t| t.url)
-                    .or(e.thumbnail),
+                    .or(e.thumbnail)
+                    .map(small_artwork),
                 url,
             })
         })
@@ -309,6 +310,15 @@ async fn find_m4a(dir: PathBuf) -> Option<PathBuf> {
     None
 }
 
+/// SoundCloud da la portada "original" (hasta ~7 MB). Para la lista basta la de 500 px (~30 KB).
+fn small_artwork(url: String) -> String {
+    if url.contains(".sndcdn.com/") {
+        url.replacen("-original.", "-t500x500.", 1)
+    } else {
+        url
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Progress, parse_progress, validate_url};
@@ -338,6 +348,16 @@ mod tests {
         ] {
             assert!(validate_url(u).is_err(), "{u}");
         }
+    }
+
+    #[test]
+    fn shrinks_soundcloud_artwork() {
+        assert_eq!(
+            super::small_artwork("https://i1.sndcdn.com/artworks-abc-0-original.jpg".into()),
+            "https://i1.sndcdn.com/artworks-abc-0-t500x500.jpg"
+        );
+        let yt = "https://i.ytimg.com/vi/x/hq720.jpg".to_string();
+        assert_eq!(super::small_artwork(yt.clone()), yt);
     }
 
     #[test]

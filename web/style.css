@@ -54,6 +54,9 @@ h1, h2 { font: inherit; }
 .srch input::placeholder { color: var(--faint); }
 .srch input::-webkit-search-cancel-button { display: none; }
 .srch:focus-within { border-color: var(--acc); }
+.srch .clr { width: 48px; flex: none; color: var(--muted); display: grid; place-items: center; }
+.srch .clr[hidden] { display: none; }
+.srch .clr:hover, .srch .clr:active { color: var(--fg); }
 .srch .go { width: 64px; background: var(--acc); color: var(--on-acc); }
 .srch .go:active { background: var(--fg); }
 .seg { display: grid; grid-template-columns: 1fr 1fr; border: var(--b); border-top: 0; }

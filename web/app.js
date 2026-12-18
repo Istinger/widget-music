@@ -254,7 +254,7 @@ function renderRecent() {
   const list = recents();
   $('#recent-sec').hidden = !list.length || !$('#results-sec').hidden;
   $('#recent').replaceChildren(...list.map((q) => el('button', {
-    className: 'chip', textContent: q, onclick: () => { $('#q').value = q; $('#search-form').requestSubmit(); },
+    className: 'chip', textContent: q, onclick: () => { $('#q').value = q; syncClear(); $('#search-form').requestSubmit(); },
   })));
 }
 $('#recent-clear').onclick = () => { localStorage.removeItem('wm-recent'); renderRecent(); };
@@ -262,7 +262,18 @@ $('#clear').onclick = () => {
   $('#results-sec').hidden = true;
   $('#results').replaceChildren();
   $('#q').value = '';
+  syncClear();
   renderRecent();
+};
+
+// Botón ✕ dentro del buscador: borra el texto (útil al pegar enlaces largos en el móvil).
+const qClear = $('#q-clear');
+const syncClear = () => { qClear.hidden = !$('#q').value; };
+$('#q').addEventListener('input', syncClear);
+qClear.onclick = () => {
+  $('#q').value = '';
+  syncClear();
+  $('#q').focus();
 };
 
 function skeleton(n = 4) {
