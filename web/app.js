@@ -1018,8 +1018,8 @@ function next(auto = false) {
   playId(ids[i]);
 }
 
-function prev() {
-  if (audio.currentTime > 3) { audio.currentTime = 0; return; }
+function prev(force = false) {
+  if (!force && audio.currentTime > 3) { audio.currentTime = 0; return; }
   const last = played.pop();
   if (last) return playId(last, { pushHistory: false });
   const ids = queueIds();
@@ -1073,7 +1073,33 @@ $('#p-list').onclick = () => { if (current) openPick(library.find((t) => t.id ==
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#player').hidden && !$('#sheet').open) $('#player-close').click(); });
 $('#play').onclick = togglePlay;
 $('#next').onclick = () => next();
-$('#prev').onclick = prev;
+$('#prev').onclick = () => prev();
+
+// Deslizar la portada: a la izquierda, siguiente; a la derecha, anterior.
+{
+  const cover = $('#player-cover');
+  let sx = null, sy = 0, dx = 0;
+  cover.addEventListener('pointerdown', (e) => { sx = e.clientX; sy = e.clientY; dx = 0; cover.setPointerCapture(e.pointerId); });
+  cover.addEventListener('pointermove', (e) => {
+    if (sx === null) return;
+    dx = e.clientX - sx;
+    if (Math.abs(e.clientY - sy) > Math.abs(dx)) return;
+    cover.style.transform = `translateX(${dx}px) rotate(${dx / 40}deg)`;
+    cover.style.opacity = String(1 - Math.min(Math.abs(dx) / 400, 0.5));
+  });
+  const end = () => {
+    if (sx === null) return;
+    sx = null;
+    const go = Math.abs(dx) > 70 ? (dx < 0 ? 1 : -1) : 0;
+    const from = { transform: cover.style.transform || 'none', opacity: cover.style.opacity || '1' };
+    cover.style.transform = cover.style.opacity = '';
+    if (!go) { anim(cover, [from, { transform: 'none', opacity: 1 }], 180); return; }
+    if (go > 0) next(); else prev(true);
+    anim(cover, [{ transform: `translateX(${-go * 60}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], 220);
+  };
+  cover.addEventListener('pointerup', end);
+  cover.addEventListener('pointercancel', end);
+}
 $('#shuffle').onclick = () => {
   shuffle = !shuffle;
   localStorage.setItem('wm-shuffle', shuffle ? '1' : '0');
