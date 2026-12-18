@@ -1,4 +1,5 @@
 mod auth;
+mod jobs;
 mod ytdlp;
 
 use std::{
@@ -8,7 +9,7 @@ use std::{
 
 use axum::{
     Json, Router,
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::{HeaderValue, StatusCode, Uri, header},
     middleware,
     response::{IntoResponse, Response},
@@ -24,7 +25,9 @@ struct Assets;
 
 pub struct AppState {
     pub token: String,
-    jobs: Semaphore,
+    /// Límite de procesos yt-dlp simultáneos (búsquedas y descargas).
+    limit: Arc<Semaphore>,
+    jobs: Arc<jobs::Jobs>,
 }
 
 impl IntoResponse for ytdlp::Error {
@@ -56,12 +59,15 @@ async fn main() {
 
     let state = Arc::new(AppState {
         token,
-        jobs: Semaphore::new(max_jobs),
+        limit: Arc::new(Semaphore::new(max_jobs)),
+        jobs: Arc::new(jobs::Jobs::default()),
     });
 
     let api = Router::new()
         .route("/search", get(search))
-        .route("/download", post(download))
+        .route("/jobs", post(create_job))
+        .route("/jobs/{id}", get(job_status).delete(delete_job))
+        .route("/jobs/{id}/file", get(job_file))
         .route("/ping", get(|| async { "ok" }))
         .layer(middleware::from_fn_with_state(
             state.clone(),
@@ -104,35 +110,61 @@ async fn search(
     State(state): State<Arc<AppState>>,
     Query(p): Query<SearchParams>,
 ) -> Result<Json<Vec<ytdlp::SearchResult>>, ytdlp::Error> {
-    let _permit = state.jobs.acquire().await.expect("semaphore closed");
+    let _permit = state.limit.acquire().await.expect("semaphore closed");
     ytdlp::search(&p.q, &p.src).await.map(Json)
 }
 
 #[derive(Deserialize)]
-struct DownloadBody {
+struct JobBody {
     url: String,
 }
 
-async fn download(
+async fn create_job(
     State(state): State<Arc<AppState>>,
-    Json(body): Json<DownloadBody>,
+    Json(body): Json<JobBody>,
 ) -> Result<Response, ytdlp::Error> {
-    // Validar antes de esperar turno, para rechazar rápido lo que no es válido.
-    ytdlp::validate_url(&body.url)?;
-    let _permit = state.jobs.acquire().await.expect("semaphore closed");
-    let dl = ytdlp::download(&body.url).await?;
+    let url = ytdlp::validate_url(&body.url)?;
+    match state.jobs.start(url, state.limit.clone()) {
+        Ok(id) => Ok((StatusCode::ACCEPTED, Json(serde_json::json!({ "id": id }))).into_response()),
+        Err(msg) => Ok((StatusCode::TOO_MANY_REQUESTS, msg).into_response()),
+    }
+}
 
+async fn job_status(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    match state.jobs.status(&id) {
+        Some(s) => Json(s).into_response(),
+        None => (StatusCode::NOT_FOUND, "descarga no encontrada").into_response(),
+    }
+}
+
+async fn job_file(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> Response {
+    let Some(f) = state.jobs.ready_file(&id) else {
+        return (StatusCode::CONFLICT, "la descarga aún no está lista").into_response();
+    };
+    let data = match tokio::fs::read(&f.path).await {
+        Ok(d) => d,
+        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    };
     let enc = |s: &str| {
         HeaderValue::from_str(&urlencoding::encode(s)).unwrap_or(HeaderValue::from_static(""))
     };
-    let mut resp = dl.data.into_response();
+    let mut resp = data.into_response();
     let h = resp.headers_mut();
     h.insert(header::CONTENT_TYPE, HeaderValue::from_static("audio/mp4"));
-    h.insert("x-title", enc(&dl.title));
-    if let Some(a) = &dl.artist {
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    h.insert("x-title", enc(&f.title));
+    if let Some(a) = &f.artist {
         h.insert("x-artist", enc(a));
     }
-    Ok(resp)
+    resp
+}
+
+async fn delete_job(State(state): State<Arc<AppState>>, Path(id): Path<String>) -> StatusCode {
+    if state.jobs.remove(&id) {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    }
 }
 
 async fn static_file(uri: Uri) -> Response {

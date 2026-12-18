@@ -1,6 +1,6 @@
 // Cachea la interfaz para que el reproductor y la biblioteca funcionen sin conexión.
 // Las canciones viven en IndexedDB; la API (/api) nunca se cachea.
-const VERSION = 'wm-v2';
+const VERSION = 'wm-v4';
 const SHELL = ['/', '/index.html', '/style.css', '/app.js', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (e) => {

@@ -83,9 +83,11 @@ YouTube pide esa verificación en algunos videos, según el video y la reputaci�
 
 ## Uso
 
-- **Buscar:** escribe el nombre de una canción (o pega un enlace), elige YouTube o SoundCloud y pulsa ⬇.
-- **Biblioteca:** toca una canción para reproducirla y ✕ para borrarla.
-- **Reproductor:** toca el mini-reproductor para abrirlo. Tiene aleatorio 🔀 y repetición 🔁 (todas o una).
+- **Buscar:** escribe una canción o pega un enlace, elige YOUTUBE o SOUNDCLOUD y pulsa la lupa. Cada resultado muestra su duración y un peso aproximado (≈ MB). Las búsquedas recientes quedan como atajos.
+- **Descargar:** pulsa ⬇. El botón muestra el **porcentaje**: en cola → descargando en el PC (0–90 %, con KB/MB) → convirtiendo a m4a → copiando al teléfono (90–100 %). Si lo pulsas otra vez antes de 3 s, la descarga se cancela.
+- **Guardar en el teléfono:** cada canción se guarda en la app (para escucharla sin conexión) y, si *Ajustes → Copiar también a Descargas* está activado (lo está por defecto), también como archivo `.m4a`: en Android va a la carpeta *Download* y en iPhone a la app *Archivos*. Desde el menú ⋯ de cada canción puedes volver a copiarla o borrarla (con opción de DESHACER).
+- **Sin conexión:** la app, la biblioteca y el reproductor funcionan sin red. Si el PC o Tailscale están apagados aparece el aviso *SIN CONEXIÓN CON TU SERVIDOR* y la búsqueda se desactiva. Al abrir la app se retoma la última canción donde la dejaste.
+- **"Widget":** instala la PWA en la pantalla de inicio (*Añadir a pantalla de inicio*). Mientras suena, los controles aparecen en la pantalla de bloqueo y en las notificaciones. Los widgets de la app de Claude no sirven para esto: no pueden guardar archivos ni reproducir audio.
 
 ## Configuración (`.env`)
 
@@ -102,7 +104,10 @@ YouTube pide esa verificación en algunos videos, según el video y la reputaci�
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/api/search?q=<texto>&src=yt\|sc` | 10 resultados (`title`, `artist`, `duration`, `thumbnail`, `url`) |
-| POST | `/api/download` `{"url": "..."}` | Devuelve el `.m4a` (`audio/mp4`); cabeceras `x-title` y `x-artist` codificadas como URL |
+| POST | `/api/jobs` `{"url": "..."}` | Empieza una descarga y devuelve `{"id"}` (202) |
+| GET | `/api/jobs/{id}` | Estado: `state` (`queued`, `downloading`, `converting`, `ready`, `error`), `done`/`total` en bytes, `percent`, `size`, `title`, `artist`, `error` |
+| GET | `/api/jobs/{id}/file` | El `.m4a` (`audio/mp4`); cabeceras `x-title` y `x-artist` codificadas como URL |
+| DELETE | `/api/jobs/{id}` | Cancela la descarga o borra el archivo temporal (las descargas caducan a los 15 min) |
 | GET | `/api/ping` | Comprueba el token |
 
 Todas requieren `Authorization: Bearer <WM_TOKEN>`.

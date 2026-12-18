@@ -1,12 +1,20 @@
-use std::{path::PathBuf, process::Stdio, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::Duration,
+};
 
 use serde::{Deserialize, Serialize};
-use tokio::process::Command;
+use tokio::{
+    io::{AsyncBufReadExt, BufReader},
+    process::Command,
+};
 
 const ALLOWED_HOSTS: &[&str] = &["youtube.com", "youtu.be", "soundcloud.com"];
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(45);
-const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
+pub const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 const MAX_QUERY_LEN: usize = 200;
+const BOT_CHECK_MSG: &str = "YouTube pidió verificación anti-bots para este video. Configura cookies (WM_COOKIES, ver README) o prueba otro resultado.";
 
 #[derive(Debug)]
 pub enum Error {
@@ -24,9 +32,16 @@ pub struct SearchResult {
 }
 
 pub struct Download {
-    pub data: Vec<u8>,
+    pub path: PathBuf,
     pub title: String,
     pub artist: Option<String>,
+    pub size: u64,
+}
+
+/// Avance que yt-dlp va informando durante una descarga.
+pub enum Progress {
+    Downloading { done: u64, total: Option<u64> },
+    Converting,
 }
 
 /// Solo http(s) a YouTube / YT Music / SoundCloud (y sus subdominios).
@@ -47,38 +62,28 @@ pub fn validate_url(raw: &str) -> Result<String, Error> {
     Ok(url.to_string())
 }
 
-async fn run(args: &[&str], timeout: Duration) -> Result<Vec<u8>, Error> {
-    let child = Command::new("yt-dlp")
+fn spawn(args: &[&str]) -> Result<tokio::process::Child, Error> {
+    Command::new("yt-dlp")
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()
-        .map_err(|e| Error::Failed(format!("no se pudo ejecutar yt-dlp: {e}")))?;
+        .map_err(|e| Error::Failed(format!("no se pudo ejecutar yt-dlp: {e}")))
+}
 
-    let out = tokio::time::timeout(timeout, child.wait_with_output())
-        .await
-        .map_err(|_| Error::Failed("yt-dlp tardó demasiado".into()))?
-        .map_err(|e| Error::Failed(e.to_string()))?;
-
-    if !out.status.success() {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        eprintln!("yt-dlp falló: {stderr}");
-        if stderr.contains("confirm you") && stderr.contains("not a bot") {
-            return Err(Error::Failed(
-                "YouTube pidió verificación anti-bots para este video. Configura cookies (WM_COOKIES, ver README) o prueba otro resultado."
-                    .into(),
-            ));
-        }
-        let last = stderr
-            .lines()
-            .rev()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or("error desconocido");
-        return Err(Error::Failed(last.chars().take(300).collect()));
+fn failure(stderr: &str) -> Error {
+    eprintln!("yt-dlp falló: {stderr}");
+    if stderr.contains("confirm you") && stderr.contains("not a bot") {
+        return Error::Failed(BOT_CHECK_MSG.into());
     }
-    Ok(out.stdout)
+    let last = stderr
+        .lines()
+        .rev()
+        .find(|l| !l.trim().is_empty() && !l.starts_with("WMPP"))
+        .unwrap_or("error desconocido");
+    Error::Failed(last.chars().take(300).collect())
 }
 
 #[derive(Deserialize)]
@@ -115,20 +120,23 @@ pub async fn search(query: &str, source: &str) -> Result<Vec<SearchResult>, Erro
         _ => "ytsearch10",
     };
     let target = format!("{prefix}:{query}");
-    let stdout = run(
-        &[
-            "--flat-playlist",
-            "-J",
-            "--no-warnings",
-            "--ignore-config",
-            "--",
-            &target,
-        ],
-        SEARCH_TIMEOUT,
-    )
-    .await?;
+    let child = spawn(&[
+        "--flat-playlist",
+        "-J",
+        "--no-warnings",
+        "--ignore-config",
+        "--",
+        &target,
+    ])?;
+    let out = tokio::time::timeout(SEARCH_TIMEOUT, child.wait_with_output())
+        .await
+        .map_err(|_| Error::Failed("yt-dlp tardó demasiado".into()))?
+        .map_err(|e| Error::Failed(e.to_string()))?;
+    if !out.status.success() {
+        return Err(failure(&String::from_utf8_lossy(&out.stderr)));
+    }
 
-    let list: Playlist = serde_json::from_slice(&stdout)
+    let list: Playlist = serde_json::from_slice(&out.stdout)
         .map_err(|e| Error::Failed(format!("respuesta inesperada: {e}")))?;
 
     Ok(list
@@ -159,10 +167,23 @@ struct Meta {
     uploader: Option<String>,
 }
 
-pub async fn download(raw_url: &str) -> Result<Download, Error> {
+/// Parsea `WMP <descargado> <total> <estimado>` (los valores pueden ser "NA").
+fn parse_progress(line: &str) -> Option<Progress> {
+    let mut it = line.strip_prefix("WMP ")?.split_whitespace();
+    let num = |s: Option<&str>| s.and_then(|v| v.parse::<f64>().ok()).map(|v| v as u64);
+    let done = num(it.next())?;
+    let total = num(it.next()).or(num(it.next())).filter(|t| *t > 0);
+    Some(Progress::Downloading { done, total })
+}
+
+/// Descarga el audio como .m4a dentro de `dir`, informando el avance con `on_progress`.
+pub async fn download(
+    raw_url: &str,
+    dir: &Path,
+    on_progress: impl Fn(Progress),
+) -> Result<Download, Error> {
     let url = validate_url(raw_url)?;
-    let dir = tempfile::tempdir().map_err(|e| Error::Failed(e.to_string()))?;
-    let dir_str = dir.path().to_string_lossy().to_string();
+    let dir_str = dir.to_string_lossy().to_string();
 
     // Cookies opcionales (archivo Netscape). yt-dlp reescribe el archivo, así que se usa una copia
     // temporal y el original puede montarse en solo lectura.
@@ -171,7 +192,7 @@ pub async fn download(raw_url: &str) -> Result<Download, Error> {
         && !src.is_empty()
         && tokio::fs::try_exists(&src).await.unwrap_or(false)
     {
-        let copy = dir.path().join("cookies.txt");
+        let copy = dir.join("cookies.txt");
         tokio::fs::copy(&src, &copy)
             .await
             .map_err(|e| Error::Failed(format!("cookies: {e}")))?;
@@ -183,7 +204,6 @@ pub async fn download(raw_url: &str) -> Result<Download, Error> {
         "--ignore-config",
         "--no-playlist",
         "--no-warnings",
-        "--no-progress",
         "-f",
         "bestaudio[ext=m4a]/bestaudio",
         "-x",
@@ -196,25 +216,72 @@ pub async fn download(raw_url: &str) -> Result<Download, Error> {
         &dir_str,
         "-o",
         "%(id)s.%(ext)s",
+        "--newline",
+        "--progress",
+        "--progress-template",
+        "download:WMP %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s",
+        "--progress-template",
+        "postprocess:WMPP %(progress.status)s",
         "--print",
         "after_move:%(.{title,artist,uploader})j",
         "--",
         &url,
     ]);
-    let stdout = run(&args, DOWNLOAD_TIMEOUT).await?;
 
-    let meta: Option<Meta> = String::from_utf8_lossy(&stdout)
-        .lines()
-        .rev()
-        .find_map(|l| serde_json::from_str(l).ok());
+    let mut child = spawn(&args)?;
+    let mut stdout = BufReader::new(child.stdout.take().expect("stdout")).lines();
+    let mut stderr = BufReader::new(child.stderr.take().expect("stderr")).lines();
 
-    let file = find_m4a(dir.path().to_path_buf()).await.ok_or_else(|| {
+    let work = async {
+        let mut meta: Option<Meta> = None;
+        let mut err_text = String::new();
+        let (mut out_open, mut err_open) = (true, true);
+        while out_open || err_open {
+            tokio::select! {
+                line = stdout.next_line(), if out_open => match line {
+                    Ok(Some(l)) => {
+                        if let Some(p) = parse_progress(&l) {
+                            on_progress(p);
+                        } else if let Ok(m) = serde_json::from_str::<Meta>(&l) {
+                            meta = Some(m);
+                        }
+                    }
+                    _ => out_open = false,
+                },
+                line = stderr.next_line(), if err_open => match line {
+                    Ok(Some(l)) => {
+                        if l.starts_with("WMPP started") {
+                            on_progress(Progress::Converting);
+                        } else if !l.starts_with("WMPP") {
+                            err_text.push_str(&l);
+                            err_text.push('\n');
+                        }
+                    }
+                    _ => err_open = false,
+                },
+            }
+        }
+        let status = child
+            .wait()
+            .await
+            .map_err(|e| Error::Failed(e.to_string()))?;
+        if !status.success() {
+            return Err(failure(&err_text));
+        }
+        Ok(meta)
+    };
+
+    let meta = tokio::time::timeout(DOWNLOAD_TIMEOUT, work)
+        .await
+        .map_err(|_| Error::Failed("yt-dlp tardó demasiado".into()))??;
+
+    let path = find_m4a(dir.to_path_buf()).await.ok_or_else(|| {
         Error::Failed("yt-dlp no produjo un .m4a (¿está ffmpeg instalado?)".into())
     })?;
-    let data = tokio::fs::read(&file)
+    let size = tokio::fs::metadata(&path)
         .await
-        .map_err(|e| Error::Failed(e.to_string()))?;
-    // `dir` se borra al salir de la función.
+        .map_err(|e| Error::Failed(e.to_string()))?
+        .len();
 
     let (title, artist) = match meta {
         Some(m) => (
@@ -224,9 +291,10 @@ pub async fn download(raw_url: &str) -> Result<Download, Error> {
         None => ("Sin título".into(), None),
     };
     Ok(Download {
-        data,
+        path,
         title,
         artist,
+        size,
     })
 }
 
@@ -243,7 +311,7 @@ async fn find_m4a(dir: PathBuf) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_url;
+    use super::{Progress, parse_progress, validate_url};
 
     #[test]
     fn allows_known_hosts() {
@@ -270,5 +338,17 @@ mod tests {
         ] {
             assert!(validate_url(u).is_err(), "{u}");
         }
+    }
+
+    #[test]
+    fn parses_progress_lines() {
+        let p = |l| match parse_progress(l) {
+            Some(Progress::Downloading { done, total }) => Some((done, total)),
+            _ => None,
+        };
+        assert_eq!(p("WMP 761 NA 12937.0"), Some((761, Some(12937))));
+        assert_eq!(p("WMP 3290678 3290678 NA"), Some((3290678, Some(3290678))));
+        assert_eq!(p("WMP 10 NA NA"), Some((10, None)));
+        assert_eq!(p("{\"title\": \"x\"}"), None);
     }
 }
