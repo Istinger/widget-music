@@ -1,6 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const audio = $('#audio');
 const POLL_MS = 500;
+const WAVE_BARS = 48;
 
 // ---------- Utilidades ----------
 const pad = (n) => String(n).padStart(2, '0');
@@ -829,6 +830,7 @@ async function downloadTrack(r) {
       title: st.title || r.title,
       artist: st.artist || r.artist || '',
       album: st.album || '',
+      peaks: await computePeaks(blob, duration),
       thumbnail: r.thumbnail || '',
       duration,
       size: blob.size,
@@ -863,12 +865,44 @@ function probeDuration(blob) {
   });
 }
 
+// Forma de onda real (energía RMS por tramo). Se omite en audios muy largos para no gastar memoria.
+async function computePeaks(blob, duration) {
+  if (!duration || duration > 900) return null;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
+    ctx.close();
+    const data = buf.getChannelData(0);
+    const step = Math.floor(data.length / WAVE_BARS);
+    const peaks = [];
+    for (let b = 0; b < WAVE_BARS; b++) {
+      let sum = 0, n = 0;
+      for (let i = b * step, end = i + step; i < end; i += 16, n++) sum += data[i] * data[i];
+      peaks.push(Math.sqrt(sum / (n || 1)));
+    }
+    const top = Math.max(...peaks) || 1, low = Math.min(...peaks);
+    return peaks.map((p) => +(0.12 + 0.88 * ((p - low) / (top - low || 1)) ** 1.6).toFixed(3));
+  } catch {
+    return null;
+  }
+}
+function fallbackPeaks(id) {
+  let h = 2166136261;
+  for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return Array.from({ length: WAVE_BARS }, () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507);
+    return 0.25 + ((h >>> 0) % 1000) / 1600;
+  });
+}
+
 // ---------- Reproductor ----------
 let current = null;
 let objectUrl = null;
 let shuffle = localStorage.getItem('wm-shuffle') === '1';
 let repeat = localStorage.getItem('wm-repeat') || 'off'; // off | all | one
-let played = []; // canciones anteriores (para ⏮)
+let played = [];
+let bars = [];
+let lit = -1; // canciones anteriores (para ⏮)
 let queue = []; // ids del contexto donde empezó (biblioteca, álbum, lista, favoritos)
 function queueIds() {
   const ids = queue.filter((id) => library.some((t) => t.id === id));
@@ -888,6 +922,14 @@ async function playId(id, { pushHistory = true, autoplay = true, at = 0, queue: 
   if (autoplay) audio.play().catch(() => {});
   updateNowPlaying();
   saveSession();
+  if (!t.peaks && t.duration <= 900) {
+    computePeaks(t.blob, t.duration).then((peaks) => {
+      if (!peaks) return;
+      t.peaks = peaks;
+      putTrack(t);
+      if (current?.id === t.id) renderWave(peaks);
+    });
+  }
 
 }
 
@@ -926,7 +968,7 @@ function updateNowPlaying() {
   $('#mini-sub').textContent = t.artist || '—';
   $('#mini-dur').textContent = fmt(t.duration);
   updatePosLabel();
-  paintRing();
+  renderWave(t.peaks || fallbackPeaks(t.id));
 
   if ('mediaSession' in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({
@@ -938,63 +980,26 @@ function updateNowPlaying() {
   }
 }
 
-// Anillo alrededor de la portada: es la barra de tiempo.
-const ring = $('#ring');
-let ringDrag = false;
-let ringLast = 0;
-function paintRing(ratio = audio.duration ? audio.currentTime / audio.duration : 0) {
-  ratio = Math.min(1, Math.max(0, ratio || 0));
-  $('#ring-p').setAttribute('stroke-dasharray', `${ratio * 1000} 1000`);
-  const a = ratio * 2 * Math.PI;
-  $('#ring-k').setAttribute('cx', (150 + 140 * Math.sin(a)).toFixed(1));
-  $('#ring-k').setAttribute('cy', (150 - 140 * Math.cos(a)).toFixed(1));
-  ring.ariaValueNow = String(Math.round(ratio * 100));
-  ring.ariaValueText = `${fmt(ratio * (audio.duration || 0))} de ${fmt(audio.duration)}`;
+function renderWave(peaks) {
+  bars = peaks.map((p) => {
+    const b = el('i');
+    b.style.height = Math.max(8, Math.round(p * 100)) + '%';
+    return b;
+  });
+  $('#wave').replaceChildren(...bars);
+  lit = -1;
+  paintProgress();
 }
-// Ángulo del dedo → posición (0 arriba, sentido horario). Solo responde cerca del anillo, no en el centro.
-function ringRatio(e, strict) {
-  const r = ring.getBoundingClientRect();
-  const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-  if (strict && Math.hypot(dx, dy) < r.width * 0.32) return null;
-  let v = Math.atan2(dx, -dy) / (2 * Math.PI);
-  if (v < 0) v += 1;
-  // Al cruzar las 12 no salta de 0 % a 100 %.
-  if (ringDrag && Math.abs(v - ringLast) > 0.5) v = ringLast > 0.5 ? 1 : 0;
-  return v;
+
+function paintProgress(ratio = audio.duration ? audio.currentTime / audio.duration : 0) {
+  const n = Math.round(ratio * bars.length);
+  if (n !== lit) {
+    bars.forEach((b, i) => b.classList.toggle('p', i < n));
+    lit = n;
+  }
+  $('#wave').ariaValueNow = String(Math.round(ratio * 100));
+  $('#wave').ariaValueText = `${fmt(ratio * (audio.duration || 0))} de ${fmt(audio.duration)}`;
 }
-ring.addEventListener('pointerdown', (e) => {
-  if (!audio.duration) return;
-  const v = ringRatio(e, true);
-  if (v === null) return;
-  ringDrag = true;
-  ringLast = v;
-  ring.classList.add('drag');
-  ring.setPointerCapture(e.pointerId);
-  paintRing(v);
-  $('#t-cur').textContent = fmt(v * audio.duration);
-});
-ring.addEventListener('pointermove', (e) => {
-  if (!ringDrag) return;
-  ringLast = ringRatio(e);
-  paintRing(ringLast);
-  $('#t-cur').textContent = fmt(ringLast * audio.duration);
-});
-const endRing = (commit) => {
-  if (!ringDrag) return;
-  ringDrag = false;
-  ring.classList.remove('drag');
-  if (commit) audio.currentTime = Math.min(ringLast, 0.999) * audio.duration;
-  else paintRing();
-};
-ring.addEventListener('pointerup', () => endRing(true));
-ring.addEventListener('pointercancel', () => endRing(false));
-ring.addEventListener('keydown', (e) => {
-  if (!audio.duration) return;
-  const step = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[e.key];
-  if (!step) return;
-  audio.currentTime = Math.min(audio.duration, Math.max(0, audio.currentTime + step));
-  e.preventDefault();
-});
 
 function next(auto = false) {
   const ids = queueIds();
@@ -1050,15 +1055,21 @@ $('#mini-open').onclick = () => {
   const f = flipFrames($('#mini-cover'), $('#player-cover'));
   if (f) anim($('#player-cover'), f, 280);
   $('#player-close').focus();
+  // Un paso en el historial: "atrás" (gesto, botón o comando de voz) cierra el reproductor y no sale de la app.
+  if (!history.state?.player) history.pushState({ player: 1 }, '');
 };
-$('#player-close').onclick = () => {
+function closePlayer() {
   const p = $('#player');
+  if (p.hidden) return;
   const f = flipFrames($('#mini-cover'), $('#player-cover'));
   const a = anim(p, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(24px)' }], 220);
   if (f) anim($('#player-cover'), [...f].reverse(), 220);
   const done = () => { p.hidden = true; $('#mini-open').focus(); };
   if (a) a.onfinish = done; else done();
-};
+}
+$('#player-close').onclick = () => { if (history.state?.player) history.back(); else closePlayer(); };
+addEventListener('popstate', () => { if (!$('#player').hidden) closePlayer(); });
+$('#p-list').onclick = () => { if (current) openPick(library.find((t) => t.id === current.id) || current); };
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#player').hidden && !$('#sheet').open) $('#player-close').click(); });
 $('#play').onclick = togglePlay;
 $('#next').onclick = () => next();
@@ -1075,6 +1086,36 @@ $('#repeat').onclick = () => {
   renderModes();
   toast({ off: 'REPETIR: NO', all: 'REPETIR: TODAS', one: 'REPETIR: UNA' }[repeat], null, 1500);
 };
+
+// Arrastrar sobre la onda para moverse por la canción.
+const wave = $('#wave');
+let dragging = false;
+const ratioAt = (x) => {
+  const r = wave.getBoundingClientRect();
+  return Math.min(1, Math.max(0, (x - r.left) / r.width));
+};
+wave.addEventListener('pointerdown', (e) => {
+  if (!audio.duration) return;
+  dragging = true;
+  wave.setPointerCapture(e.pointerId);
+  paintProgress(ratioAt(e.clientX));
+});
+wave.addEventListener('pointermove', (e) => {
+  if (!dragging) return;
+  const r = ratioAt(e.clientX);
+  paintProgress(r);
+  $('#t-cur').textContent = fmt(r * audio.duration);
+});
+wave.addEventListener('pointerup', (e) => {
+  if (!dragging) return;
+  dragging = false;
+  audio.currentTime = ratioAt(e.clientX) * audio.duration;
+});
+wave.addEventListener('keydown', (e) => {
+  if (!audio.duration) return;
+  if (e.key === 'ArrowRight') audio.currentTime = Math.min(audio.duration, audio.currentTime + 5);
+  if (e.key === 'ArrowLeft') audio.currentTime = Math.max(0, audio.currentTime - 5);
+});
 
 // Barra del mini-reproductor: tocar o arrastrar para adelantar/retroceder.
 const miniSeek = $('#mini-seek');
@@ -1176,8 +1217,8 @@ audio.addEventListener('timeupdate', () => {
   const p = audio.duration ? audio.currentTime / audio.duration : 0;
   if (!miniDrag) paintMini(p);
   $('#mini-dur').textContent = fmt(audio.duration);
-  if (!ringDrag) {
-    paintRing(p);
+  if (!dragging) {
+    paintProgress(p);
     $('#t-cur').textContent = fmt(audio.currentTime);
   }
   $('#t-dur').textContent = fmt(audio.duration);

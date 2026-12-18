@@ -39,6 +39,7 @@
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
       <symbol id="i-vol" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke="currentColor" stroke-linejoin="round"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
       <symbol id="i-vol-off" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke="currentColor" stroke-linejoin="round"/><path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+      <symbol id="i-list-add" viewBox="0 0 24 24"><path d="M3 6h13M3 12h9M3 18h9M18 13v8M14 17h8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
     </defs>
   </svg>
 
@@ -183,22 +184,19 @@
     <div class="ptop">
       <button id="player-close" class="rb" aria-label="Cerrar reproductor"><svg class="i"><use href="#i-down"/></svg></button>
       <span id="p-pos">REPRODUCIENDO</span>
-      <span class="pr">
-        <button id="p-fav" class="rb" aria-label="Añadir a favoritos" aria-pressed="false"><svg class="i"><use href="#i-heart"/></svg></button>
-        <button id="player-more" class="rb" aria-label="Más opciones"><svg class="i"><use href="#i-more"/></svg></button>
-      </span>
+      <button id="player-more" class="rb" aria-label="Más opciones"><svg class="i"><use href="#i-more"/></svg></button>
     </div>
-    <div id="ring" class="ring" role="slider" tabindex="0" aria-label="Posición en la canción" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-      <img id="player-cover" class="art" alt="" width="248" height="248">
-      <svg viewBox="0 0 300 300" aria-hidden="true">
-        <circle class="rt" cx="150" cy="150" r="140"/>
-        <circle id="ring-p" class="rp" cx="150" cy="150" r="140" pathLength="1000" stroke-dasharray="0 1000" transform="rotate(-90 150 150)"/>
-        <circle id="ring-k" class="rk" cx="150" cy="10" r="13"/>
-      </svg>
+    <img id="player-cover" class="cover" alt="" width="480" height="480">
+    <div class="prow">
+      <button id="p-list" class="rb" aria-label="Añadir a una lista"><svg class="i"><use href="#i-list-add"/></svg></button>
+      <div class="ptx">
+        <h2 id="player-title"></h2>
+        <div id="player-sub" class="psub"></div>
+      </div>
+      <button id="p-fav" class="rb" aria-label="Añadir a favoritos" aria-pressed="false"><svg class="i"><use href="#i-heart"/></svg></button>
     </div>
+    <div id="wave" class="wave" role="slider" tabindex="0" aria-label="Posición en la canción" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
     <div class="times"><span id="t-cur">00:00</span><span id="t-dur">00:00</span></div>
-    <h2 id="player-title"></h2>
-    <div id="player-sub" class="psub"></div>
     <div class="ctl">
       <button id="shuffle" class="tog" aria-label="Aleatorio" aria-pressed="false"><svg class="i"><use href="#i-shuffle"/></svg></button>
       <button id="prev" aria-label="Anterior"><svg class="i"><use href="#i-prev"/></svg></button>
